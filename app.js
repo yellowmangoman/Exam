@@ -23,7 +23,8 @@ const IC={
  search:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>'
 };
 const BASE="https://cdn.jsdelivr.net/gh/yellowmangoman/exam@b1271091be8814447c020d23dc3e0b0b30891ebe/";
-let DB,SUBJ,PDF,QS=[],BYID={};
+const ME=((document.currentScript&&document.currentScript.src)||"").replace(/[^/]*$/,"");
+let DB,SUBJ,PDF,QS=[],BYID={},TAG=null;
 const SHORT=["民法概要","不動產估價概要","土地法與稅法","經紀相關法規"];
 const SICON=["c-blue","c-teal","c-pur","c-org"];
 const KEY="rea_v1";
@@ -35,13 +36,26 @@ function toast(t){const e=$("#toast");e.textContent=t;e.classList.add("show");cl
 function qid(q){return q[0]+"-"+q[1]+"-"+q[2]}
 function isRight(q,c){const a=q[5];return a==="*"||a.includes("ABCD"[c])}
 function ansText(q){const a=q[5];if(a==="*")return"本題一律給分";return a.split("").map(x=>"ABCD".indexOf(x)+1).join(" 或 ")}
+function catOf(q){return TAG?TAG.t[qid(q)]:undefined}
+function catName(q){const c=catOf(q);return c==null?"":TAG.cats[q[1]][c]}
+function catStats(si){
+  if(!TAG)return[];const ys=years(),recent=ys.slice(0,5),out=[];
+  (si<0?[0,1,2,3]:[si]).forEach(s=>TAG.cats[s].forEach((name,c)=>{
+    const qs=QS.filter(q=>q[1]===s&&TAG.t[qid(q)]===c);if(!qs.length)return;
+    let done=0,ok=0;qs.forEach(q=>{const h=S.hist[qid(q)];if(h){done++;if(h.ok)ok++}});
+    const yset=new Set(qs.map(q=>q[0]));
+    out.push({s,c,name,full:TAG.full[s][c],n:qs.length,share:qs.length/subjQs(s).length,yrs:yset.size,recent:qs.filter(q=>recent.includes(q[0])).length,done,ok,ids:qs.map(qid)});
+  }));
+  return out.sort((a,b)=>b.n-a.n);
+}
+function catStart(st){start({key:"cat-"+st.s+"-"+st.c,title:st.name,ids:st.ids})}
 function subjQs(si){return si<0?QS:QS.filter(q=>q[1]===si)}
 function years(){return [...new Set(QS.map(q=>q[0]))].sort((a,b)=>b-a)}
 function fmt(n){return n.toLocaleString("en-US")}
 function applyFs(){document.documentElement.style.setProperty("--fs",S.fs+"px")}
 
-fetch(BASE+"questions.json").then(r=>r.json()).then(d=>{
-  DB=d;SUBJ=d.subjects;PDF=d.pdf;
+Promise.all([fetch(BASE+"questions.json").then(r=>r.json()),fetch(ME+"tags.json").then(r=>r.json()).catch(()=>null)]).then(([d,t])=>{
+  TAG=t;DB=d;SUBJ=d.subjects;PDF=d.pdf;
   QS=d.q;QS.forEach(q=>BYID[qid(q)]=q);
   $("#loading").remove();$("#tabbar").classList.remove("hide");
   applyFs();route();
@@ -82,6 +96,9 @@ function renderHome(){
     <button class="pill" id="swSubj">切換</button></div>
   <button class="cont" id="goSeq"><div class="ico">${IC.play}</div><div><h3>${S.pos[key]?"繼續答題":"開始答題"}</h3><p>第 ${p+1} 題・共 ${fmt(qs.length)} 題</p></div><div class="bar"><i style="width:${qs.length?((p+1)/qs.length*100).toFixed(1):0}%"></i></div></button>
   <button class="mock" id="goMock"><div class="ico">${IC.clock}</div><div><h3>模擬測驗</h3><p>${si<0?"4 科各 25 題":"25 題"}・${si<0?"120":"30"} 分鐘・60 分及格</p></div>${IC.chev}</button>
+  ${TAG?(()=>{const cs=catStats(si),top=cs.slice(0,si<0?5:4),mx=cs.length?cs[0].n:1;return `<div class="sec" style="display:flex;justify-content:space-between"><span>高頻考點</span><span style="font-weight:500">依歷年出題數排序</span></div>
+  <div class="card topics">${top.map((t,i)=>`<button class="tp" data-k="${t.s}-${t.c}"><span class="rk rk${i}">${i+1}</span><div class="tpm"><div class="tph"><b>${esc(t.name)}</b><span>${t.n} 題</span></div><div class="tpb"><i style="width:${t.n/mx*100}%"></i></div><small>${si<0?SHORT[t.s]+"・":""}占 ${Math.round(t.share*100)}%・${t.yrs} 個年度都考過・近 5 年 ${t.recent} 題${t.done?`・答對 ${Math.round(t.ok/t.done*100)}%`:""}</small></div></button>`).join("")}
+  <div class="tpf"><button class="btn" id="goTopics">全部考點統計</button><button class="btn pri" id="goTop3">前三大考點集中練習</button></div></div>`})():""}
   <div class="sec">練習模式</div>
   <div class="card list">
     <button class="row" id="goYear"><div class="ico c-blue">${IC.folder}</div><div><h4>年度題組練習</h4><p>共 ${ys.length} 個年度（民國 ${ys[ys.length-1]}–${ys[0]} 年）</p></div>${IC.chev}</button>
@@ -98,6 +115,10 @@ function renderHome(){
   <div class="sec">學習進度</div>
   <div class="card prog">${(si<0?[0,1,2,3]:[si]).map(i=>progItem(SUBJ[i],subjStat(i))).join("")}${si>=0?"":""}</div>`;
   $("#swSubj").onclick=pickSubject;
+  if(TAG){const cs=catStats(si);
+    $("#home").querySelectorAll(".tp").forEach(b=>b.onclick=()=>catStart(cs.find(x=>x.s+"-"+x.c===b.dataset.k)));
+    $("#goTopics").onclick=()=>topicSheet(si);
+    $("#goTop3").onclick=()=>{const t3=si<0?[0,1,2,3].flatMap(s=>cs.filter(x=>x.s===s).slice(0,3)):cs.slice(0,3);start({key:"top3-"+si,title:"前三大考點",ids:shuffle(t3.flatMap(x=>x.ids)),fresh:true})};}
   $("#goSeq").onclick=()=>start({key,title:title+"・依序練習",ids:qs.map(qid),pos:p});
   $("#goMock").onclick=startMock;
   $("#goYear").onclick=pickYear;
@@ -133,6 +154,20 @@ function pickYear(){
     return `<button class="sbtn" data-y="${y}"><div class="ico c-blue" style="width:40px;height:40px;border-radius:12px">${IC.folder}</div><div>${y} 年${si<0?"（4 科）":""}<small>${qs.length} 題${d?`・已答 ${d}・答對 ${o}`:""}</small></div><span class="r">${d===qs.length?"✓ 完成":""}</span></button>`}).join("")}`,(el,close)=>{
     el.querySelectorAll("[data-y]").forEach(b=>b.onclick=()=>{const y=+b.dataset.y;close();
       start({key:"y"+y+"-"+si,title:`${y} 年${si<0?"":"・"+SHORT[si]}`,ids:subjQs(si).filter(q=>q[0]===y).map(qid)})});
+  });
+}
+function topicSheet(si){
+  const cs=catStats(si),mx=Math.max(...cs.map(x=>x.n),1);let sort="n";
+  sheet(`<h3>考點統計</h3><div class="seg" id="tsort"><button data-v="n" class="on">出題最多</button><button data-v="recent">近 5 年最多</button><button data-v="weak">我最弱</button></div><div id="tlist"></div><div class="about" style="font-size:13px">分類由 AI 依題目內容判斷，民國 ${years().slice(-1)[0]}–${years()[0]} 年共 ${fmt(subjQs(si).length)} 題。「我最弱」只列出已答 3 題以上的考點。</div>`,(el,close)=>{
+    const draw=()=>{
+      let L=cs.slice();
+      if(sort==="recent")L.sort((a,b)=>b.recent-a.recent||b.n-a.n);
+      if(sort==="weak")L=L.filter(x=>x.done>=3).sort((a,b)=>a.ok/a.done-b.ok/b.done);
+      el.querySelector("#tlist").innerHTML=L.length?L.map((t,i)=>`<button class="sbtn tp2" data-k="${t.s}-${t.c}"><span class="rk ${i<3&&sort!=="weak"?"rk"+i:""}">${i+1}</span><div style="flex:1;min-width:0"><div class="tph"><b>${esc(t.full)}</b><span>${t.n} 題</span></div><div class="tpb"><i style="width:${t.n/mx*100}%"></i></div><small>${si<0?SHORT[t.s]+"・":""}占 ${Math.round(t.share*100)}%・${t.yrs} 個年度・近 5 年 ${t.recent} 題・${t.done?`已答 ${t.done}，答對 ${Math.round(t.ok/t.done*100)}%`:"尚未作答"}</small></div></button>`).join(""):`<div class="empty">還沒有考點答滿 3 題</div>`;
+      el.querySelectorAll("[data-k]").forEach(b=>b.onclick=()=>{close();catStart(cs.find(x=>x.s+"-"+x.c===b.dataset.k))});
+    };
+    el.querySelectorAll("#tsort button").forEach(b=>b.onclick=()=>{sort=b.dataset.v;el.querySelectorAll("#tsort button").forEach(x=>x.classList.toggle("on",x===b));draw()});
+    draw();
   });
 }
 function searchSheet(){
@@ -171,7 +206,7 @@ function sess(){return S.sess[cur.key]||(S.sess[cur.key]={})}
 function showQuiz(){
   ["home","stats","me"].forEach(t=>$("#"+t).classList.add("hide"));
   $("#tabbar").classList.add("hide");$("#quiz").classList.remove("hide");
-  renderQ();if(cur.exam)runTimer();
+  renderQ();window.scrollTo(0,0);if(cur.exam)runTimer();
 }
 function renderQ(){
   const id=cur.ids[cur.pos],q=BYID[id],n=cur.ids.length,ses=sess(),pick=ses[id];
@@ -193,7 +228,7 @@ function renderQ(){
     <a class="cbtn" id="qp" aria-label="原卷" href="${PDF[q[0]+"-"+q[1]]||"#"}" target="_blank" rel="noopener" style="color:inherit">${IC.doc}</a>
   </div><div class="qbar"><i style="width:${(cur.pos+1)/n*100}%"></i></div></div>
   <div class="qbody" id="qbody">
-    <div class="qmeta"><span class="chip">單選</span><span>${q[0]} 年・${SHORT[q[1]]}・第 ${q[2]} 題</span></div>
+    <div class="qmeta"><span class="chip">單選</span><span>${q[0]} 年・${SHORT[q[1]]}・第 ${q[2]} 題</span>${catName(q)?`<span class="cchip">${esc(catName(q))}</span>`:""}</div>
     ${q[6]?`<button class="qimg" id="qi" style="display:block;text-align:left"><img src="${BASE+q[6]}" alt="原卷題目截圖"><small>這題含公式或數字圖片，以考選部原卷截圖顯示・點圖放大</small></button>`:""}
     ${q[6]?"":`<p class="qtext">${esc(q[3])}</p>`}
     <div class="opts">${opts}</div>
@@ -344,8 +379,10 @@ function renderStats(){
   $("#stats").innerHTML=`<div class="ptitle">成績</div>
   <div class="stats"><div class="stat"><b>${fmt(done)}</b><span>累計答題</span></div><div class="stat"><b>${done?Math.round(ok/done*100):0}%</b><span>正確率</span></div><div class="stat"><b>${td}</b><span>今日答題</span></div></div>
   <div class="sec">各科進度</div><div class="card prog" style="margin-bottom:22px">${[0,1,2,3].map(i=>progItem(SUBJ[i],subjStat(i))).join("")}</div>
+  ${TAG?(()=>{const w=catStats(-1).filter(x=>x.done>=3).sort((a,b)=>a.ok/a.done-b.ok/b.done).slice(0,5);return `<div class="sec">弱點考點</div><div class="card list">${w.length?w.map(t=>`<button class="row wk" data-k="${t.s}-${t.c}"><div class="ico ${SICON[t.s]}">${IC.book}</div><div style="min-width:0"><h4>${esc(t.name)}</h4><p>${SHORT[t.s]}・已答 ${t.done} 題</p></div><span class="score ${t.ok/t.done>=.6?"pass":"fail"}">${Math.round(t.ok/t.done*100)}%</span></button>`).join(""):`<div class="empty">每個考點答滿 3 題後，這裡會列出正確率最低的考點</div>`}</div>`})():""}
   <div class="sec">模擬測驗紀錄</div>
   <div class="card list hist">${S.exams.length?S.exams.map((r,i)=>{const d=new Date(r.t);return `<button class="row" data-i="${i}"><div class="ico ${r.subj<0?"c-red":SICON[r.subj]||"c-blue"}">${IC.clock}</div><div><h4>${r.subj<0?"全部科目":esc(SUBJ[r.subj])}</h4><p>${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}・答對 ${r.ok}/${r.n}</p></div><span class="score ${r.score>=60?"pass":"fail"}">${r.score}</span></button>`}).join(""):`<div class="empty">還沒有模擬測驗紀錄<br>到「學習」按「模擬測驗」試試看</div>`}</div>`;
+  if(TAG){const cs=catStats(-1);$("#stats").querySelectorAll(".wk").forEach(b=>b.onclick=()=>catStart(cs.find(x=>x.s+"-"+x.c===b.dataset.k)))}
   $("#stats").querySelectorAll("[data-i]").forEach(b=>b.onclick=()=>{const r=S.exams[+b.dataset.i];location.hash="#q";$("#home").classList.add("hide");$("#stats").classList.add("hide");$("#tabbar").classList.add("hide");$("#quiz").classList.remove("hide");showResult(r)});
 }
 /* ---------- 我的 ---------- */
