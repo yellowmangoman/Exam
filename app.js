@@ -87,7 +87,7 @@ function renderHome(){
   const nb=Object.keys(S.bm).filter(id=>BYID[id]&&(si<0||BYID[id][1]===si)).length;
   const nw=Object.keys(S.wrong).filter(id=>BYID[id]&&(si<0||BYID[id][1]===si)).length;
   const nn=Object.keys(S.notes).filter(id=>BYID[id]&&(si<0||BYID[id][1]===si)).length;
-  const na=aiIds(si).length;const ni=qs.filter(q=>q[6]).length;const ys=years();
+  const na=aiAll(si).length,nar=aiArcIds(si).length;const ni=qs.filter(q=>q[6]).length;const ys=years();
   const title=si<0?"全部科目":SUBJ[si];
   $("#home").innerHTML=`
   <div class="notice"><span class="tag">公告</span><span class="txt">收錄 ${ys[ys.length-1]}–${ys[0]} 年考選部試題 ${fmt(QS.length)} 題</span>${IC.chev}</div>
@@ -110,7 +110,7 @@ function renderHome(){
   <div class="card list">
     <button class="row ${nb?"":"dim"}" id="goBm"><div class="ico c-yel">${IC.bm}</div><div><h4>書籤複習</h4><p>${nb?`共 ${nb} 題`:"尚未標記任何題目"}</p></div>${IC.chev}</button>
     <button class="row ${nw?"":"dim"}" id="goWrong"><div class="ico c-red">${IC.redo}</div><div><h4>錯題複習</h4><p>${nw?`共 ${nw} 題待糾正`:"目前沒有錯題"}</p></div>${IC.chev}</button>
-    <button class="row ${na?"":"dim"}" id="goAI"><div class="ico c-pur">${IC.spark}</div><div><h4>AI 解題紀錄</h4><p>${na?`看過 ${na} 題的 AI 解析`:"尚未使用 AI 解題"}</p></div>${IC.chev}</button>
+    <button class="row ${na?"":"dim"}" id="goAI"><div class="ico c-pur">${IC.spark}</div><div><h4>AI 解題紀錄</h4><p>${na?`看過 ${na} 題的 AI 解析${nar?`（封存 ${nar} 題）`:""}`:"尚未使用 AI 解題"}</p></div>${IC.chev}</button>
     <button class="row ${nn?"":"dim"}" id="goNote"><div class="ico c-org">${IC.note}</div><div><h4>筆記複習</h4><p>${nn?`共 ${nn} 則筆記`:"尚未寫任何筆記"}</p></div>${IC.chev}</button>
   </div>
   <div class="sec">學習進度</div>
@@ -308,16 +308,26 @@ function md(t){
   return h.replace(/\n{2,}/g,"<br><br>").replace(/\n/g,"<br>");
 }
 function logAI(id){S.ai=S.ai||{};S.ai[id]=Date.now();save()}
-function aiIds(si){return Object.keys(S.ai||{}).filter(id=>BYID[id]&&(si<0||BYID[id][1]===si)).sort((a,b)=>S.ai[b]-S.ai[a])}
+function aiAll(si){return Object.keys(S.ai||{}).filter(id=>BYID[id]&&(si<0||BYID[id][1]===si)).sort((a,b)=>S.ai[b]-S.ai[a])}
+function aiIds(si){const A=S.aiArc||{};return aiAll(si).filter(id=>!A[id])}
+function aiArcIds(si){const A=S.aiArc||{};return aiAll(si).filter(id=>A[id]).sort((a,b)=>A[b]-A[a])}
+function aiArc(id,on){S.aiArc=S.aiArc||{};if(on)S.aiArc[id]=Date.now();else delete S.aiArc[id];save()}
 function fmtT(t){const d=new Date(t);return `${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`}
 function aiLogSheet(){
   const si=S.subj;
   sheet(`<h3>AI 解題紀錄</h3><div id="alist"></div>`,(el,close)=>{
-    const draw=()=>{const ids=aiIds(si);
-      el.querySelector("#alist").innerHTML=ids.length?`<div class="about" style="margin-bottom:10px">${si<0?"全部科目":esc(SUBJ[si])}・共 ${ids.length} 題，最新的在最上面。點題目可直接看解析。</div><div class="btns" style="margin:0 0 14px"><button class="btn pri" id="aiPr">把這些題目再練一次</button></div>`+ids.map(id=>{const q=BYID[id],h=S.hist[id];return `<button class="sbtn" data-id="${id}"><div style="min-width:0;flex:1"><span style="font-size:15px">${esc(q[3].slice(0,56))}${q[3].length>56?"…":""}</span><small>${q[0]} 年・${SHORT[q[1]]}・第 ${q[2]} 題${catName(q)?"・"+esc(catName(q)):""}・${fmtT(S.ai[id])}</small></div><span class="r" style="color:${h?(h.ok?"var(--ok)":"var(--bad)"):"var(--sub)"}">${h?(h.ok?"答對":"答錯"):""}</span></button>`}).join("")+`<button class="btn" id="aiClr" style="width:100%;margin-top:6px;color:var(--bad)">清除全部紀錄</button>`:`<div class="empty">還沒有 AI 解題紀錄<br>答題時按右下角藍色 ✨ 看解析，就會記在這裡</div>`;
+    const row=(id,arc)=>{const q=BYID[id],h=S.hist[id];return `<div style="display:flex;gap:8px;align-items:stretch;margin-bottom:10px;${arc?"opacity:.75":""}"><button class="sbtn" data-id="${id}" style="margin:0;flex:1;min-width:0"><div style="min-width:0;flex:1"><span style="font-size:15px">${esc(q[3].slice(0,56))}${q[3].length>56?"…":""}</span><small>${q[0]} 年・${SHORT[q[1]]}・第 ${q[2]} 題${catName(q)?"・"+esc(catName(q)):""}・${fmtT(S.ai[id])}</small></div><span class="r" style="color:${h?(h.ok?"var(--ok)":"var(--bad)"):"var(--sub)"}">${h?(h.ok?"答對":"答錯"):""}</span></button><button class="${arc?"aiUn":"aiAr"}" data-a="${id}" style="flex:none;width:58px;border-radius:16px;background:${arc?"var(--pri-soft)":"#eef1f6"};color:${arc?"var(--pri)":"var(--sub)"};font-size:14px;font-weight:700;line-height:1.3">${arc?"放回<br>上方":"封存"}</button></div>`};
+    const draw=()=>{const ids=aiIds(si),arc=aiArcIds(si);
+      let h=`<div class="about" style="margin-bottom:10px">${si<0?"全部科目":esc(SUBJ[si])}・${ids.length} 題${arc.length?`・已封存 ${arc.length} 題`:""}。最新的在最上面，點題目可直接看解析；看懂的題目按「封存」移到最下面。</div>`;
+      h+=ids.length?`<div class="btns" style="margin:0 0 14px"><button class="btn pri" id="aiPr">把這 ${ids.length} 題再練一次</button></div>`+ids.map(id=>row(id,false)).join(""):`<div class="empty">${arc.length?"上方的題目都封存了":"還沒有 AI 解題紀錄<br>答題時按右下角藍色 ✨ 看解析，就會記在這裡"}</div>`;
+      if(arc.length)h+=`<div class="sec" style="margin:22px 2px 10px">已封存（${arc.length}）</div>`+arc.map(id=>row(id,true)).join("");
+      if(ids.length||arc.length)h+=`<button class="btn" id="aiClr" style="width:100%;margin-top:14px;color:var(--bad)">清除全部紀錄</button>`;
+      el.querySelector("#alist").innerHTML=h;
       el.querySelectorAll("[data-id]").forEach(b=>b.onclick=()=>aiView(b.dataset.id,draw));
+      el.querySelectorAll(".aiAr").forEach(b=>b.onclick=()=>{aiArc(b.dataset.a,true);draw();renderHome();toast("已封存，移到最下面")});
+      el.querySelectorAll(".aiUn").forEach(b=>b.onclick=()=>{aiArc(b.dataset.a,false);draw();renderHome();toast("已放回上方")});
       const pr=el.querySelector("#aiPr");pr&&(pr.onclick=()=>{close();start({key:"ailog",title:"AI 解題紀錄",ids:aiIds(si),fresh:true})});
-      const cl=el.querySelector("#aiClr");cl&&(cl.onclick=()=>confirmSheet("清除 AI 解題紀錄？","只清除紀錄清單，答題紀錄和已存的解析不受影響。",()=>{ids.forEach(id=>delete S.ai[id]);save();draw();renderHome()}));
+      const cl=el.querySelector("#aiClr");cl&&(cl.onclick=()=>confirmSheet("清除 AI 解題紀錄？","會清除這個科目的全部紀錄（含已封存）。答題紀錄和已存的解析不受影響。",()=>{ids.concat(arc).forEach(id=>{delete S.ai[id];S.aiArc&&delete S.aiArc[id]});save();draw();renderHome()}));
     };
     draw();
   });
@@ -330,7 +340,7 @@ function aiView(id,redraw){
   <div id="avOut" class="explain" style="margin-top:0">${txt?md(txt):"解析載入中…"}</div>
   <div class="btns"><button class="btn" id="avDel">刪除這筆紀錄</button><button class="btn pri" id="avGo">練習這題</button></div>`,(el,close)=>{
     if(!txt)fetch("/api/explain?id="+id).then(r=>r.json()).then(d=>{if(d.text){const c2=aiCache();c2[id]=d.text;try{localStorage.setItem("rea_ai",JSON.stringify(c2))}catch(e){}el.querySelector("#avOut").innerHTML=md(d.text)}else throw 0}).catch(()=>{el.querySelector("#avOut").textContent="解析載入失敗，請稍後再試。"});
-    el.querySelector("#avDel").onclick=()=>{delete S.ai[id];save();close();redraw&&redraw();renderHome()};
+    el.querySelector("#avDel").onclick=()=>{delete S.ai[id];S.aiArc&&delete S.aiArc[id];save();close();redraw&&redraw();renderHome()};
     el.querySelector("#avGo").onclick=()=>{document.querySelectorAll(".mask").forEach(m=>m.remove());start({key:"ai1",title:"AI 解題紀錄",ids:[id],fresh:true})};
   });
 }
