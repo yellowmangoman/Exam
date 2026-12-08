@@ -302,7 +302,7 @@ function noteSheet(id){
   });
 }
 function md(t){
-  let h=esc(t).replace(/\*\*(.+?)\*\*/g,"<b>$1</b>").replace(/^#{1,4}\s*(.+)$/gm,"<b>$1</b>").replace(/^\s*[-*]\s+/gm,"• ").replace(/^&gt;\s?/gm,"");
+  let h=esc(t.replace(/\$\$?([^$\n]+?)\$\$?/g,"$1").replace(/\\(times|cdot)/g,"×").replace(/\\frac\{([^}]*)\}\{([^}]*)\}/g,"($1)/($2)")).replace(/\*\*(.+?)\*\*/g,"<b>$1</b>").replace(/^#{1,4}\s*(.+)$/gm,"<b>$1</b>").replace(/^\s*[-*]\s+/gm,"• ").replace(/^&gt;\s?/gm,"");
   return h.replace(/\n{2,}/g,"<br><br>").replace(/\n/g,"<br>");
 }
 function aiCache(){try{return JSON.parse(localStorage.getItem("rea_ai")||"{}")}catch(e){return{}}}
