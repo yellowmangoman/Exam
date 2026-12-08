@@ -351,9 +351,10 @@ function aiSheet(q,pick){
   const u="https://claude.ai/new?q="+encodeURIComponent(txt);
   sheet(`<h3>✨ Gemini 解題</h3>${pick==null&&!S.recite?`<div class="about" style="margin-bottom:10px">提醒：解析會直接公布答案，建議先作答。</div>`:""}<div id="aiOut" class="explain" style="margin-top:0;min-height:120px"></div><div class="about" style="font-size:13px;margin-top:8px">AI 解析僅供參考，法條以全國法規資料庫為準。</div><div class="btns"><button class="btn" id="aiRe">重新解析</button><a class="btn" href="${u}" target="_blank" rel="noopener">改問 Claude</a></div>`,(el,close)=>{
     const out=el.querySelector("#aiOut");
+    let shown=false;
     const run=async(force)=>{
-      const c=aiCache();
-      if(c[id]&&!force){out.innerHTML=md(c[id]);logAI(id);return}
+      const c=aiCache();shown=false;
+      if(c[id]&&!force){out.innerHTML=md(c[id]);logAI(id);shown=true;return}
       let n=0;out.innerHTML=`<span id="aiw">Gemini 正在解題…</span>`;
       const tm=setInterval(()=>{n++;const w=el.querySelector("#aiw");w&&(w.textContent=`Gemini 正在解題…已等 ${n} 秒（通常 20–40 秒）`)},1000);
       try{
@@ -362,12 +363,15 @@ function aiSheet(q,pick){
         if(!r.ok||!d.text)throw Object.assign(new Error(d.error||""),{status:r.status});
         const c2=aiCache();c2[id]=d.text;const ks=Object.keys(c2);if(ks.length>800)delete c2[ks[0]];
         try{localStorage.setItem("rea_ai",JSON.stringify(c2))}catch(e){}
-        out.innerHTML=md(d.text);logAI(id);
+        out.innerHTML=md(d.text);logAI(id);shown=true;
       }catch(e){
         out.innerHTML=`<span style="color:var(--bad)">${e.status===429?"Gemini 免費額度暫時用完了，請稍後再試，或按「改問 Claude」。":e.status===503?"Gemini 目前太忙，請過一下再按「重新解析」。":"解析失敗，請按「重新解析」再試一次。"}</span>`;
       }finally{clearInterval(tm)}
     };
-    el.querySelector("#aiRe").onclick=()=>run(true);
+    el.querySelector("#aiRe").onclick=()=>{
+      if(!shown)return run(false);
+      confirmSheet("確定要重新解析？","這題的 AI 解析是所有使用者共用的。重新解析會請 Gemini 重寫一份，<b>取代目前大家看到的版本</b>，舊的解析無法復原。<br><br>建議只在目前的解析明顯有錯時使用。約需 20–40 秒。",()=>run(true));
+    };
     run(false);
   });
 }
