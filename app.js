@@ -137,10 +137,15 @@ function shuffle(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.rando
 
 /* ---------- 底部面板 ---------- */
 function sheet(html,onMount){
-  const m=document.createElement("div");m.className="mask";m.innerHTML=`<div class="sheet"><div class="grab"></div>${html}</div>`;
+  const m=document.createElement("div");m.className="mask";m.innerHTML=`<div class="sheet"><div class="shd"><div class="grab"></div><button class="sx" aria-label="關閉">✕</button></div>${html}</div>`;
   document.body.appendChild(m);requestAnimationFrame(()=>m.classList.add("show"));
-  const close=()=>{m.classList.remove("show");setTimeout(()=>m.remove(),200)};
+  let closed=false;const close=()=>{if(closed)return;closed=true;m.classList.remove("show");setTimeout(()=>m.remove(),200)};
   m.addEventListener("click",e=>{if(e.target===m)close()});
+  m.querySelector(".sx").onclick=close;
+  const sh=m.querySelector(".sheet"),hd=m.querySelector(".shd");let y0=null;
+  hd.addEventListener("touchstart",e=>{y0=e.touches[0].clientY},{passive:true});
+  hd.addEventListener("touchmove",e=>{if(y0==null)return;const dy=Math.max(0,e.touches[0].clientY-y0);sh.style.transform=`translateY(${dy}px)`},{passive:true});
+  hd.addEventListener("touchend",e=>{if(y0==null)return;const dy=e.changedTouches[0].clientY-y0;y0=null;sh.style.transform="";if(dy>70)close()},{passive:true});
   onMount&&onMount(m.querySelector(".sheet"),close);return close;
 }
 function pickSubject(){
