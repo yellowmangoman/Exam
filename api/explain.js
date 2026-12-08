@@ -1,0 +1,79 @@
+// GET /api/explain?id=115-0-17  → { text, model }
+// 題庫從 jsDelivr（GitHub yellowmangoman/exam）讀取；解析結果在 Vercel CDN 快取，同一題只問 Gemini 一次。
+const DATA = process.env.DATA_URL || "https://cdn.jsdelivr.net/gh/yellowmangoman/exam@b1271091be8814447c020d23dc3e0b0b30891ebe/questions.json";
+const MODELS = ["gemini-3.5-flash", "gemini-flash-latest", "gemini-3.5-flash-lite", "gemini-flash-lite-latest"];
+let DB = null;
+async function loadDB() {
+  if (DB) return DB;
+  const r = await fetch(DATA);
+  if (!r.ok) throw new Error("題庫讀取失敗");
+  DB = await r.json();
+  return DB;
+}
+function keys() {
+  return [process.env.GEMINI_API_KEY, process.env.GEMINI_API_KEY_2].filter(Boolean);
+}
+async function ask(prompt) {
+  const deadline = Date.now() + 55000;
+  let last = "";
+  for (const m of MODELS) {
+    for (const k of keys()) {
+      const left = deadline - Date.now();
+      if (left < 4000) throw new Error(last || "逾時");
+      const ctl = new AbortController();
+      const t = setTimeout(() => ctl.abort(), left - 1500);
+      try {
+        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, {
+          method: "POST", signal: ctl.signal,
+          headers: { "Content-Type": "application/json", "x-goog-api-key": k },
+          body: JSON.stringify({
+            contents: [{ role: "user", parts: [{ text: prompt }] }],
+            generationConfig: { temperature: 0.3, maxOutputTokens: 1800, ...(m.startsWith("gemini-3") ? { thinkingConfig: { thinkingLevel: "low" } } : {}) },
+          }),
+        });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) { last = `${m} ${r.status}`; if (r.status === 429) continue; break; }
+        const text = (d.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.text || "").join("").trim();
+        if (text) return { text, model: m };
+        last = `${m} 空白回應`;
+      } catch (e) { last = `${m} ${e.name === "AbortError" ? "逾時" : e.message}`; }
+      finally { clearTimeout(t); }
+    }
+  }
+  throw new Error(last || "Gemini 無法回應");
+}
+module.exports = async (req, res) => {
+  try {
+    if (!keys().length) return res.status(500).json({ error: "伺服器尚未設定 Gemini 金鑰" });
+    const id = String(req.query.id || "");
+    const m = id.match(/^(\d{3})-([0-3])-(\d{1,2})$/);
+    if (!m) return res.status(400).json({ error: "題號格式錯誤" });
+    const db = await loadDB();
+    const q = db.q.find(x => x[0] === +m[1] && x[1] === +m[2] && x[2] === +m[3]);
+    if (!q) return res.status(404).json({ error: "找不到這一題" });
+    const ans = q[5] === "*" ? "本題考選部公告一律給分" : "考選部公告答案：" + q[5].split("").join(" 或 ");
+    const opts = q[4].map((o, i) => `(${"ABCD"[i]}) ${o || "（原卷為圖片，未能轉成文字）"}`).join("\n");
+    const prompt = `你是台灣不動產經紀人普考的補習班老師。請用繁體中文（台灣用語）解析下面這題考古題，給考生看。
+
+題目：民國 ${q[0]} 年專技普考不動產經紀人「${db.subjects[q[1]]}」第 ${q[2]} 題
+${q[3]}
+${opts}
+${ans}
+
+要求：
+1. 第一行寫「答案：(X)」，接著用一兩句說明關鍵觀念。
+2. 引用相關法條（法規名稱與條號），寫出條文重點；不確定的條號不要編造。
+3. 逐一說明每個選項對或錯的理由，每個選項一到兩句。
+4. 最後一行用「記憶口訣：」給一個好記的重點。
+5. 如果題目涉及計算，列出算式。法規若在考試後有修正，簡短提醒。
+6. 全文 400 字以內，用簡單的 Markdown（**粗體**、條列），不要用表格。`;
+    const out = await ask(prompt);
+    res.setHeader("Cache-Control", "public, s-maxage=31536000, stale-while-revalidate=86400");
+    return res.status(200).json(out);
+  } catch (e) {
+    res.setHeader("Cache-Control", "no-store");
+    const msg = String(e.message || e);
+    const status = /429/.test(msg) ? 429 : /503|逾時/.test(msg) ? 503 : 502;
+    return res.status(status).json({ error: msg });
+  }
+};
