@@ -1,5 +1,8 @@
-// GET /api/explain?id=115-0-17  → { text, model }
-// 題庫從 jsDelivr（GitHub yellowmangoman/exam）讀取；解析結果在 Vercel CDN 快取，同一題只問 Gemini 一次。
+// GET /api/explain?id=115-0-17  → { text, model, shared }
+// 題庫從 jsDelivr（GitHub yellowmangoman/exam）讀取。
+// 解析結果永久存在 Vercel Blob（explain/<id>.json），所有使用者共用：同一題只問 Gemini 一次。
+// 加 &r=任意值（App 的「重新解析」）才會重新問 Gemini，並覆蓋共用的那份。
+const { get, put } = require("@vercel/blob");
 const DATA = process.env.DATA_URL || "https://cdn.jsdelivr.net/gh/yellowmangoman/exam@b1271091be8814447c020d23dc3e0b0b30891ebe/questions.json";
 const MODELS = ["gemini-3.5-flash", "gemini-flash-latest", "gemini-3.5-flash-lite", "gemini-flash-lite-latest"];
 let DB = null;
@@ -42,12 +45,39 @@ async function ask(prompt) {
   }
   throw new Error(last || "Gemini 無法回應");
 }
+const hasBlob = () => !!process.env.BLOB_READ_WRITE_TOKEN;
+async function loadSaved(id) {
+  if (!hasBlob()) return null;
+  try {
+    const r = await get(`explain/${id}.json`, { access: "public" });
+    if (!r || r.statusCode !== 200) return null;
+    const d = await new Response(r.stream).json();
+    return d && d.text ? d : null;
+  } catch (e) { return null; }
+}
+async function save(id, out) {
+  if (!hasBlob()) return;
+  try {
+    await put(`explain/${id}.json`, JSON.stringify({ ...out, at: new Date().toISOString() }), {
+      access: "public", addRandomSuffix: false, allowOverwrite: true,
+      contentType: "application/json; charset=utf-8", cacheControlMaxAge: 60,
+    });
+  } catch (e) { console.error("blob 儲存失敗", id, e.message); }
+}
 module.exports = async (req, res) => {
   try {
-    if (!keys().length) return res.status(500).json({ error: "伺服器尚未設定 Gemini 金鑰" });
     const id = String(req.query.id || "");
     const m = id.match(/^(\d{3})-([0-3])-(\d{1,2})$/);
     if (!m) return res.status(400).json({ error: "題號格式錯誤" });
+    const force = req.query.r != null;
+    if (!force) {
+      const saved = await loadSaved(id);
+      if (saved) {
+        res.setHeader("Cache-Control", "public, s-maxage=3600, stale-while-revalidate=86400");
+        return res.status(200).json({ text: saved.text, model: saved.model, shared: true });
+      }
+    }
+    if (!keys().length) return res.status(500).json({ error: "伺服器尚未設定 Gemini 金鑰" });
     const db = await loadDB();
     const q = db.q.find(x => x[0] === +m[1] && x[1] === +m[2] && x[2] === +m[3]);
     if (!q) return res.status(404).json({ error: "找不到這一題" });
@@ -68,8 +98,9 @@ ${ans}
 5. 如果題目涉及計算，列出算式。法規若在考試後有修正，簡短提醒。
 6. 全文 400 字以內，用簡單的 Markdown（**粗體**、條列），不要用表格。`;
     const out = await ask(prompt);
-    res.setHeader("Cache-Control", "public, s-maxage=31536000, stale-while-revalidate=86400");
-    return res.status(200).json(out);
+    await save(id, out);
+    res.setHeader("Cache-Control", force ? "no-store" : "public, s-maxage=3600, stale-while-revalidate=86400");
+    return res.status(200).json({ ...out, shared: false });
   } catch (e) {
     res.setHeader("Cache-Control", "no-store");
     const msg = String(e.message || e);
