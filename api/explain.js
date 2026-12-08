@@ -6,6 +6,11 @@ const { get, put } = require("@vercel/blob");
 const DATA = process.env.DATA_URL || "https://cdn.jsdelivr.net/gh/yellowmangoman/exam@b1271091be8814447c020d23dc3e0b0b30891ebe/questions.json";
 const MODELS = ["gemini-3.5-flash", "gemini-flash-latest", "gemini-3.5-flash-lite", "gemini-flash-lite-latest"];
 let DB = null;
+async function loadImage(path) {
+  const r = await fetch(DATA.replace(/questions\.json$/, "") + path);
+  if (!r.ok) throw new Error("原卷圖片讀取失敗");
+  return Buffer.from(await r.arrayBuffer()).toString("base64");
+}
 async function loadDB() {
   if (DB) return DB;
   const r = await fetch(DATA);
@@ -16,7 +21,7 @@ async function loadDB() {
 function keys() {
   return [process.env.GEMINI_API_KEY, process.env.GEMINI_API_KEY_2].filter(Boolean);
 }
-async function ask(prompt) {
+async function ask(prompt, image) {
   const deadline = Date.now() + 55000;
   let last = "";
   for (const m of MODELS) {
@@ -30,7 +35,7 @@ async function ask(prompt) {
           method: "POST", signal: ctl.signal,
           headers: { "Content-Type": "application/json", "x-goog-api-key": k },
           body: JSON.stringify({
-            contents: [{ role: "user", parts: [{ text: prompt }] }],
+            contents: [{ role: "user", parts: [{ text: prompt }, ...(image ? [{ inlineData: { mimeType: "image/png", data: image } }] : [])] }],
             generationConfig: { temperature: 0.3, maxOutputTokens: 1800, ...(m.startsWith("gemini-3") ? { thinkingConfig: { thinkingLevel: "low" } } : {}) },
           }),
         });
@@ -83,8 +88,9 @@ module.exports = async (req, res) => {
     if (!q) return res.status(404).json({ error: "找不到這一題" });
     const ans = q[5] === "*" ? "本題考選部公告一律給分" : "考選部公告答案：" + q[5].split("").join(" 或 ");
     const opts = q[4].map((o, i) => `(${"ABCD"[i]}) ${o || "（原卷為圖片，未能轉成文字）"}`).join("\n");
+    const image = q[6] ? await loadImage(q[6]) : null;
     const prompt = `你是台灣不動產經紀人普考的補習班老師。請用繁體中文（台灣用語）解析下面這題考古題，給考生看。
-
+${image ? "\n※ 這題原卷含公式或數字圖片，下面的文字轉換可能缺漏數字或符號。題目與四個選項請一律以附上的考選部原卷截圖為準。\n" : ""}
 題目：民國 ${q[0]} 年專技普考不動產經紀人「${db.subjects[q[1]]}」第 ${q[2]} 題
 ${q[3]}
 ${opts}
@@ -97,7 +103,7 @@ ${ans}
 4. 最後一行用「記憶口訣：」給一個好記的重點。
 5. 如果題目涉及計算，列出算式。法規若在考試後有修正，簡短提醒。
 6. 全文 400 字以內，用簡單的 Markdown（**粗體**、條列），不要用表格。`;
-    const out = await ask(prompt);
+    const out = await ask(prompt, image);
     await save(id, out);
     res.setHeader("Cache-Control", force ? "no-store" : "public, s-maxage=3600, stale-while-revalidate=86400");
     return res.status(200).json({ ...out, shared: false });
