@@ -30,7 +30,7 @@ const SICON=["c-blue","c-teal","c-pur","c-org"];
 const KEY="rea_v1";
 let S=load();
 function load(){try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.v===1)return fill(s)}catch(e){}return fill({v:1})}
-function fill(s){return Object.assign({subj:0,fs:20,autoNext:false,recite:false,pos:{},hist:{},wrong:{},bm:{},notes:{},exams:[],sess:{}},s)}
+function fill(s){return Object.assign({subj:0,fs:20,autoNext:false,recite:false,pos:{},hist:{},wrong:{},bm:{},notes:{},exams:[],sess:{},ai:{}},s)}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast("瀏覽器不允許儲存進度")}}
 function toast(t){const e=$("#toast");e.textContent=t;e.classList.add("show");clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove("show"),1800)}
 function qid(q){return q[0]+"-"+q[1]+"-"+q[2]}
@@ -87,7 +87,7 @@ function renderHome(){
   const nb=Object.keys(S.bm).filter(id=>BYID[id]&&(si<0||BYID[id][1]===si)).length;
   const nw=Object.keys(S.wrong).filter(id=>BYID[id]&&(si<0||BYID[id][1]===si)).length;
   const nn=Object.keys(S.notes).filter(id=>BYID[id]&&(si<0||BYID[id][1]===si)).length;
-  const ni=qs.filter(q=>q[6]).length;const ys=years();
+  const na=aiIds(si).length;const ni=qs.filter(q=>q[6]).length;const ys=years();
   const title=si<0?"全部科目":SUBJ[si];
   $("#home").innerHTML=`
   <div class="notice"><span class="tag">公告</span><span class="txt">收錄 ${ys[ys.length-1]}–${ys[0]} 年考選部試題 ${fmt(QS.length)} 題</span>${IC.chev}</div>
@@ -110,6 +110,7 @@ function renderHome(){
   <div class="card list">
     <button class="row ${nb?"":"dim"}" id="goBm"><div class="ico c-yel">${IC.bm}</div><div><h4>書籤複習</h4><p>${nb?`共 ${nb} 題`:"尚未標記任何題目"}</p></div>${IC.chev}</button>
     <button class="row ${nw?"":"dim"}" id="goWrong"><div class="ico c-red">${IC.redo}</div><div><h4>錯題複習</h4><p>${nw?`共 ${nw} 題待糾正`:"目前沒有錯題"}</p></div>${IC.chev}</button>
+    <button class="row ${na?"":"dim"}" id="goAI"><div class="ico c-pur">${IC.spark}</div><div><h4>AI 解題紀錄</h4><p>${na?`看過 ${na} 題的 AI 解析`:"尚未使用 AI 解題"}</p></div>${IC.chev}</button>
     <button class="row ${nn?"":"dim"}" id="goNote"><div class="ico c-org">${IC.note}</div><div><h4>筆記複習</h4><p>${nn?`共 ${nn} 則筆記`:"尚未寫任何筆記"}</p></div>${IC.chev}</button>
   </div>
   <div class="sec">學習進度</div>
@@ -127,6 +128,7 @@ function renderHome(){
   $("#goSearch").onclick=searchSheet;
   $("#goBm").onclick=()=>nb?start({key:"bm",title:"書籤複習",ids:Object.keys(S.bm).filter(id=>BYID[id]&&(si<0||BYID[id][1]===si)),pos:0,fresh:true}):toast("在答題頁按右下角的書籤就能收藏題目");
   $("#goWrong").onclick=()=>nw?start({key:"wrong",title:"錯題複習",ids:Object.keys(S.wrong).filter(id=>BYID[id]&&(si<0||BYID[id][1]===si)),pos:0,fresh:true,wrongMode:true}):toast("目前沒有錯題，繼續保持！");
+  $("#goAI").onclick=aiLogSheet;
   $("#goNote").onclick=()=>nn?start({key:"note",title:"筆記複習",ids:Object.keys(S.notes).filter(id=>BYID[id]&&(si<0||BYID[id][1]===si)),pos:0,fresh:true}):toast("在答題頁按右下角的筆記鈕就能寫筆記");
 }
 function progItem(name,st){
@@ -305,6 +307,33 @@ function md(t){
   let h=esc(t.replace(/\$\$?([^$\n]+?)\$\$?/g,"$1").replace(/\\(times|cdot)/g,"×").replace(/\\frac\{([^}]*)\}\{([^}]*)\}/g,"($1)/($2)")).replace(/\*\*(.+?)\*\*/g,"<b>$1</b>").replace(/^#{1,4}\s*(.+)$/gm,"<b>$1</b>").replace(/^\s*[-*]\s+/gm,"• ").replace(/^&gt;\s?/gm,"");
   return h.replace(/\n{2,}/g,"<br><br>").replace(/\n/g,"<br>");
 }
+function logAI(id){S.ai=S.ai||{};S.ai[id]=Date.now();save()}
+function aiIds(si){return Object.keys(S.ai||{}).filter(id=>BYID[id]&&(si<0||BYID[id][1]===si)).sort((a,b)=>S.ai[b]-S.ai[a])}
+function fmtT(t){const d=new Date(t);return `${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`}
+function aiLogSheet(){
+  const si=S.subj;
+  sheet(`<h3>AI 解題紀錄</h3><div id="alist"></div>`,(el,close)=>{
+    const draw=()=>{const ids=aiIds(si);
+      el.querySelector("#alist").innerHTML=ids.length?`<div class="about" style="margin-bottom:10px">${si<0?"全部科目":esc(SUBJ[si])}・共 ${ids.length} 題，最新的在最上面。點題目可直接看解析。</div><div class="btns" style="margin:0 0 14px"><button class="btn pri" id="aiPr">把這些題目再練一次</button></div>`+ids.map(id=>{const q=BYID[id],h=S.hist[id];return `<button class="sbtn" data-id="${id}"><div style="min-width:0;flex:1"><span style="font-size:15px">${esc(q[3].slice(0,56))}${q[3].length>56?"…":""}</span><small>${q[0]} 年・${SHORT[q[1]]}・第 ${q[2]} 題${catName(q)?"・"+esc(catName(q)):""}・${fmtT(S.ai[id])}</small></div><span class="r" style="color:${h?(h.ok?"var(--ok)":"var(--bad)"):"var(--sub)"}">${h?(h.ok?"答對":"答錯"):""}</span></button>`}).join("")+`<button class="btn" id="aiClr" style="width:100%;margin-top:6px;color:var(--bad)">清除全部紀錄</button>`:`<div class="empty">還沒有 AI 解題紀錄<br>答題時按右下角藍色 ✨ 看解析，就會記在這裡</div>`;
+      el.querySelectorAll("[data-id]").forEach(b=>b.onclick=()=>aiView(b.dataset.id,draw));
+      const pr=el.querySelector("#aiPr");pr&&(pr.onclick=()=>{close();start({key:"ailog",title:"AI 解題紀錄",ids:aiIds(si),fresh:true})});
+      const cl=el.querySelector("#aiClr");cl&&(cl.onclick=()=>confirmSheet("清除 AI 解題紀錄？","只清除紀錄清單，答題紀錄和已存的解析不受影響。",()=>{ids.forEach(id=>delete S.ai[id]);save();draw();renderHome()}));
+    };
+    draw();
+  });
+}
+function aiView(id,redraw){
+  const q=BYID[id],c=aiCache(),txt=c[id];
+  sheet(`<div class="qmeta" style="margin-bottom:10px"><span class="chip">單選</span><span style="font-size:15px">${q[0]} 年・${SHORT[q[1]]}・第 ${q[2]} 題</span></div>
+  ${q[6]?`<img src="${BASE+q[6]}" alt="原卷題目截圖" style="width:100%;border:1px solid var(--line);border-radius:12px;margin-bottom:10px">`:`<p style="font-size:18px;line-height:1.6;margin:0 0 10px;font-weight:500">${esc(q[3])}</p>`}
+  <div style="font-size:16px;line-height:1.6;margin-bottom:12px">${q[4].map((o,i)=>`<div style="padding:4px 0;${isRight(q,i)&&q[5]!=="*"?"color:var(--ok);font-weight:700":""}">${i+1}. ${o?esc(o):"（見原卷圖）"}${isRight(q,i)&&q[5]!=="*"?" ✓":""}</div>`).join("")}</div>
+  <div id="avOut" class="explain" style="margin-top:0">${txt?md(txt):"解析載入中…"}</div>
+  <div class="btns"><button class="btn" id="avDel">刪除這筆紀錄</button><button class="btn pri" id="avGo">練習這題</button></div>`,(el,close)=>{
+    if(!txt)fetch("/api/explain?id="+id).then(r=>r.json()).then(d=>{if(d.text){const c2=aiCache();c2[id]=d.text;try{localStorage.setItem("rea_ai",JSON.stringify(c2))}catch(e){}el.querySelector("#avOut").innerHTML=md(d.text)}else throw 0}).catch(()=>{el.querySelector("#avOut").textContent="解析載入失敗，請稍後再試。"});
+    el.querySelector("#avDel").onclick=()=>{delete S.ai[id];save();close();redraw&&redraw();renderHome()};
+    el.querySelector("#avGo").onclick=()=>{document.querySelectorAll(".mask").forEach(m=>m.remove());start({key:"ai1",title:"AI 解題紀錄",ids:[id],fresh:true})};
+  });
+}
 function aiCache(){try{return JSON.parse(localStorage.getItem("rea_ai")||"{}")}catch(e){return{}}}
 function aiSheet(q,pick){
   const id=qid(q);
@@ -314,16 +343,16 @@ function aiSheet(q,pick){
     const out=el.querySelector("#aiOut");
     const run=async(force)=>{
       const c=aiCache();
-      if(c[id]&&!force){out.innerHTML=md(c[id]);return}
+      if(c[id]&&!force){out.innerHTML=md(c[id]);logAI(id);return}
       let n=0;out.innerHTML=`<span id="aiw">Gemini 正在解題…</span>`;
       const tm=setInterval(()=>{n++;const w=el.querySelector("#aiw");w&&(w.textContent=`Gemini 正在解題…已等 ${n} 秒（通常 20–40 秒）`)},1000);
       try{
         const r=await fetch("/api/explain?id="+id+(force?"&r="+Date.now():""));
         const d=await r.json().catch(()=>({}));
         if(!r.ok||!d.text)throw Object.assign(new Error(d.error||""),{status:r.status});
-        const c2=aiCache();c2[id]=d.text;const ks=Object.keys(c2);if(ks.length>300)delete c2[ks[0]];
+        const c2=aiCache();c2[id]=d.text;const ks=Object.keys(c2);if(ks.length>800)delete c2[ks[0]];
         try{localStorage.setItem("rea_ai",JSON.stringify(c2))}catch(e){}
-        out.innerHTML=md(d.text);
+        out.innerHTML=md(d.text);logAI(id);
       }catch(e){
         out.innerHTML=`<span style="color:var(--bad)">${e.status===429?"Gemini 免費額度暫時用完了，請稍後再試，或按「改問 Claude」。":e.status===503?"Gemini 目前太忙，請過一下再按「重新解析」。":"解析失敗，請按「重新解析」再試一次。"}</span>`;
       }finally{clearInterval(tm)}
