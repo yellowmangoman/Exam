@@ -91,7 +91,7 @@ function renderHome(){
   const na=aiAll(si).length,nar=aiArcIds(si).length;const ni=qs.filter(q=>q[6]).length;const ys=years();
   const title=si<0?"全部科目":SUBJ[si];
   $("#home").innerHTML=`${examSeg()}
-  <div class="notice"><span class="tag">公告</span><span class="txt">收錄 ${ys[ys.length-1]}–${ys[0]} 年考選部試題 ${fmt(QS.length)} 題</span>${IC.chev}</div>
+  <div class="notice"><span class="tag">公告</span><span class="txt">收錄 ${ys[ys.length-1]}–${ys[0]} 年考選部試題 ${fmt(QS.length)} 題${SAVED.size?`・${si<0?"":"本科"}已有 AI 解析 ${qs.filter(q=>SAVED.has(qid(q))).length} 題`:""}</span>${IC.chev}</div>
   <div class="card subj"><div class="ico" style="background:var(--pri)">${IC.check}</div>
     <div style="flex:1;min-width:0"><h2>${esc(title)}・普考</h2><p>不動產經紀人・${ys.length} 個年度・${fmt(qs.length)} 題</p></div>
     <button class="pill" id="swSubj">切換</button></div>
@@ -159,7 +159,7 @@ function pickSubject(){
 function pickYear(){
   const si=S.subj,ys=years();
   sheet(`<h3>年度題組練習</h3>${ys.map(y=>{const qs=subjQs(si).filter(q=>q[0]===y);let d=0,o=0;qs.forEach(q=>{const h=S.hist[qid(q)];if(h){d++;if(h.ok)o++}});
-    return `<button class="sbtn" data-y="${y}"><div class="ico c-blue" style="width:40px;height:40px;border-radius:12px">${IC.folder}</div><div>${y} 年${si<0?"（4 科）":""}<small>${qs.length} 題${d?`・已答 ${d}・答對 ${o}`:""}</small></div><span class="r">${d===qs.length?"✓ 完成":""}</span></button>`}).join("")}`,(el,close)=>{
+    return `<button class="sbtn" data-y="${y}"><div class="ico c-blue" style="width:40px;height:40px;border-radius:12px">${IC.folder}</div><div>${y} 年${si<0?"（4 科）":""}<small>${qs.length} 題${d?`・已答 ${d}・答對 ${o}`:""}${aiCount(qs.map(qid))}</small></div><span class="r">${d===qs.length?"✓ 完成":""}</span></button>`}).join("")}`,(el,close)=>{
     el.querySelectorAll("[data-y]").forEach(b=>b.onclick=()=>{const y=+b.dataset.y;close();
       start({key:"y"+y+"-"+si,title:`${y} 年${si<0?"":"・"+SHORT[si]}`,ids:subjQs(si).filter(q=>q[0]===y).map(qid)})});
   });
@@ -184,7 +184,7 @@ function searchSheet(){
     setTimeout(()=>inp.focus(),250);
     inp.oninput=()=>{const k=inp.value.trim();if(k.length<2){res.className="empty";res.innerHTML="輸入兩個字以上開始搜尋";return}
       found=subjQs(S.subj).filter(q=>q[3].includes(k)||q[4].some(o=>o.includes(k)));
-      res.className="";res.innerHTML=found.length?`<button class="btn pri" id="kwgo" style="margin-bottom:12px">練習這 ${found.length} 題</button>`+found.slice(0,30).map((q,i)=>`<button class="sbtn" data-i="${i}"><div style="min-width:0"><span style="font-size:15px">${esc(q[3].slice(0,60))}${q[3].length>60?"…":""}</span><small>${q[0]} 年・${SHORT[q[1]]}・第 ${q[2]} 題</small></div></button>`).join("")+(found.length>30?`<div class="empty">還有 ${found.length-30} 題，按上方按鈕全部練習</div>`:""):`<div class="empty">找不到「${esc(k)}」</div>`;
+      res.className="";res.innerHTML=found.length?`<button class="btn pri" id="kwgo" style="margin-bottom:12px">練習這 ${found.length} 題</button>`+found.slice(0,30).map((q,i)=>`<button class="sbtn" data-i="${i}"><div style="min-width:0"><span style="font-size:15px">${esc(q[3].slice(0,60))}${q[3].length>60?"…":""}</span><small>${q[0]} 年・${SHORT[q[1]]}・第 ${q[2]} 題${SAVED.has(qid(q))?'・<span style="color:#6a3fd1">✨ 已有 AI 解析</span>':""}</small></div></button>`).join("")+(found.length>30?`<div class="empty">還有 ${found.length-30} 題，按上方按鈕全部練習</div>`:""):`<div class="empty">找不到「${esc(k)}」</div>`;
       const go=i=>{close();start({key:"kw",title:"搜尋：「"+k+"」",ids:found.map(qid),pos:i,fresh:true})};
       res.querySelector("#kwgo")&&(res.querySelector("#kwgo").onclick=()=>go(0));
       res.querySelectorAll("[data-i]").forEach(b=>b.onclick=()=>go(+b.dataset.i));
@@ -237,14 +237,14 @@ function renderQ(){
     <a class="cbtn" id="qp" aria-label="原卷" href="${PDF[q[0]+"-"+q[1]]||"#"}" target="_blank" rel="noopener" style="color:inherit">${IC.doc}</a>
   </div><div class="qbar"><i style="width:${(cur.pos+1)/n*100}%"></i></div></div>
   <div class="qbody" id="qbody">
-    <div class="qmeta"><span class="chip">單選</span><span>${q[0]} 年・${SHORT[q[1]]}・第 ${q[2]} 題</span>${catName(q)?`<span class="cchip">${esc(catName(q))}</span>`:""}</div>
+    <div class="qmeta"><span class="chip">單選</span><span>${q[0]} 年・${SHORT[q[1]]}・第 ${q[2]} 題</span>${catName(q)?`<span class="cchip">${esc(catName(q))}</span>`:""}<span id="qai">${aiChip(id)}</span></div>
     ${q[6]?`<button class="qimg" id="qi" style="display:block;text-align:left"><img src="${BASE+q[6]}" alt="原卷題目截圖"><small>這題含公式或數字圖片，以考選部原卷截圖顯示・點圖放大</small></button>`:""}
     ${q[6]?"":`<p class="qtext">${esc(q[3])}</p>`}
     <div class="opts">${opts}</div>
     ${showAns?`<div class="explain"><b>正確答案：${ansText(q)}</b>${q[5].length>1&&q[5]!=="*"?"（考選部更正答案，兩者皆給分）":q[5]==="*"?"（考選部更正答案）":""}${note?`<div class="note">📝 ${esc(note)}</div>`:""}</div>`:""}
   </div>
   <div class="fab">
-    ${cur.exam?"":`<button class="ai" id="fa" aria-label="AI 解析">${IC.spark}</button>`}
+    ${cur.exam?"":`<button class="ai ${SAVED.has(id)?"has":""}" id="fa" aria-label="AI 解析">${IC.spark}</button>`}
     <button id="fn" aria-label="筆記" class="${note?"on":""}">${IC.note}</button>
     <button id="fbm" aria-label="書籤" class="${S.bm[id]?"on":""}">${IC.bm}</button>
   </div>
@@ -291,7 +291,7 @@ function leaveQuiz(){
 }
 function cardSheet(){
   const ses=sess();
-  sheet(`<h3>答題卡</h3><div class="legend">${cur.exam||cur.ds?`<span><i style="background:var(--pri-soft)"></i>${cur.ds?"已練習":"已作答"}</span>`:`<span><i style="background:var(--ok-soft)"></i>答對</span><span><i style="background:var(--bad-soft)"></i>答錯</span>`}<span><i style="background:#f2f4f8"></i>未作答</span></div><div class="grid">${cur.ids.map((id,i)=>{const p=ses[id];let c="";if(cur.ds){if(dsDone(id))c="done"}else if(p!=null)c=cur.exam?"done":isRight(BYID[id],p)?"ok":"bad";return `<button class="${c} ${i===cur.pos?"cur":""}" data-i="${i}">${i+1}</button>`}).join("")}</div>${cur.exam?`<button class="btn org" id="cs" style="margin-top:16px;width:100%">交卷</button>`:cur.ds?"":`<button class="btn" id="cr" style="margin-top:16px;width:100%">清除本組作答，重新開始</button>`}`,(el,close)=>{
+  sheet(`<h3>答題卡</h3><div class="legend">${cur.exam||cur.ds?`<span><i style="background:var(--pri-soft)"></i>${cur.ds?"已練習":"已作答"}</span>`:`<span><i style="background:var(--ok-soft)"></i>答對</span><span><i style="background:var(--bad-soft)"></i>答錯</span>`}<span><i style="background:#f2f4f8"></i>未作答</span>${cur.exam?"":`<span><i style="background:#7c4ddc;border-radius:50%;width:9px;height:9px"></i>${cur.ds?"已有 AI 擬答":"已有 AI 解析"}</span>`}</div><div class="grid">${cur.ids.map((id,i)=>{const p=ses[id];let c="";if(cur.ds){if(dsDone(id))c="done"}else if(p!=null)c=cur.exam?"done":isRight(BYID[id],p)?"ok":"bad";return `<button class="${c} ${i===cur.pos?"cur":""}" data-i="${i}">${i+1}${!cur.exam&&SAVED.has(id)?'<i class="aidot"></i>':""}</button>`}).join("")}</div>${cur.exam?`<button class="btn org" id="cs" style="margin-top:16px;width:100%">交卷</button>`:cur.ds?"":`<button class="btn" id="cr" style="margin-top:16px;width:100%">清除本組作答，重新開始</button>`}`,(el,close)=>{
     el.querySelectorAll("[data-i]").forEach(b=>b.onclick=()=>{close();cur.pos=+b.dataset.i;renderQ();window.scrollTo(0,0)});
     const cr=el.querySelector("#cr");cr&&(cr.onclick=()=>{S.sess[cur.key]={};cur.pos=0;save();close();renderQ();toast("已清除，從第 1 題重新開始")});
     const cs=el.querySelector("#cs");cs&&(cs.onclick=()=>{close();confirmSubmit()});
@@ -341,7 +341,7 @@ function aiView(id,redraw){
   <div style="font-size:16px;line-height:1.6;margin-bottom:12px">${q[4].map((o,i)=>`<div style="padding:4px 0;${isRight(q,i)&&q[5]!=="*"?"color:var(--ok);font-weight:700":""}">${i+1}. ${o?esc(o):"（見原卷圖）"}${isRight(q,i)&&q[5]!=="*"?" ✓":""}</div>`).join("")}</div>
   <div id="avOut" class="explain" style="margin-top:0">${txt?md(txt):"解析載入中…"}</div>
   <div class="btns"><button class="btn" id="avDel">刪除這筆紀錄</button><button class="btn pri" id="avGo">練習這題</button></div>`,(el,close)=>{
-    if(!txt)fetch("/api/explain?id="+id).then(r=>r.json()).then(d=>{if(d.text){const c2=aiCache();c2[id]=d.text;try{localStorage.setItem("rea_ai",JSON.stringify(c2))}catch(e){}el.querySelector("#avOut").innerHTML=md(d.text)}else throw 0}).catch(()=>{el.querySelector("#avOut").textContent="解析載入失敗，請稍後再試。"});
+    if(!txt)fetch("/api/explain?id="+id).then(r=>r.json()).then(d=>{if(d.text){const c2=aiCache();c2[id]=d.text;try{localStorage.setItem("rea_ai",JSON.stringify(c2))}catch(e){}el.querySelector("#avOut").innerHTML=md(d.text);markSaved(id)}else throw 0}).catch(()=>{el.querySelector("#avOut").textContent="解析載入失敗，請稍後再試。"});
     el.querySelector("#avDel").onclick=()=>{delete S.ai[id];S.aiArc&&delete S.aiArc[id];save();close();redraw&&redraw();renderHome()};
     el.querySelector("#avGo").onclick=()=>{document.querySelectorAll(".mask").forEach(m=>m.remove());start({key:"ai1",title:"AI 解題紀錄",ids:[id],fresh:true})};
   });
@@ -365,7 +365,7 @@ function aiSheet(q,pick){
         if(!r.ok||!d.text)throw Object.assign(new Error(d.error||""),{status:r.status});
         const c2=aiCache();c2[id]=d.text;const ks=Object.keys(c2);if(ks.length>800)delete c2[ks[0]];
         try{localStorage.setItem("rea_ai",JSON.stringify(c2))}catch(e){}
-        out.innerHTML=md(d.text);logAI(id);shown=true;
+        out.innerHTML=md(d.text);logAI(id);shown=true;markSaved(id);
       }catch(e){
         out.innerHTML=`<span style="color:var(--bad)">${e.status===429?"Gemini 免費額度暫時用完了，請稍後再試，或按「改問 Claude」。":e.status===503?"Gemini 目前太忙，請過一下再按「重新解析」。":"解析失敗，請按「重新解析」再試一次。"}</span>`;
       }finally{clearInterval(tm)}
@@ -491,7 +491,7 @@ function dsHome(){
   const nb=dsFilt(S.dsBm,si).length,na=dsFilt(S.dsAns,si).length,ni=dsFilt(S.dsAI,si).length;
   const title=si<0?"全部科目":DS.subjects[si];
   $("#home").innerHTML=`${examSeg()}
-  <div class="notice"><span class="tag">說明</span><span class="txt">地政士專業科目全為申論題，考選部不公布答案；擬答由 AI 產生，僅供參考</span></div>
+  <div class="notice"><span class="tag">說明</span><span class="txt">${SAVED.size?`${si<0?"":"本科"}已有 AI 擬答 ${qs.filter(q=>SAVED.has(dsid(q))).length} 題・`:""}地政士專業科目全為申論題，考選部不公布答案；擬答由 AI 產生，僅供參考</span></div>
   <div class="card subj"><div class="ico" style="background:#0f9d8a">${IC.note}</div>
     <div style="flex:1;min-width:0"><h2>${esc(title)}</h2><p>地政士普考・申論題・${ys.length} 個年度・${qs.length} 題</p></div>
     <button class="pill" id="swSubj">切換</button></div>
@@ -533,7 +533,7 @@ function dsPickSubject(){
 function dsPickYear(){
   const si=S.dsSubj,ys=dsYears();
   sheet(`<h3>年度考卷</h3><div class="about" style="margin-bottom:12px">每科考試時間 1 小時 30 分、4 題各 25 分。</div>${ys.map(y=>{const qs=dsQs(si).filter(q=>q[0]===y),d=qs.filter(q=>dsDone(dsid(q))).length;
-    return `<button class="sbtn" data-y="${y}"><div class="ico c-blue" style="width:40px;height:40px;border-radius:12px">${IC.folder}</div><div>${y} 年${si<0?"（4 科）":""}<small>${qs.length} 題${d?`・已練習 ${d}`:""}</small></div><span class="r">${d===qs.length?"✓ 完成":""}</span></button>`}).join("")}`,(el,close)=>{
+    return `<button class="sbtn" data-y="${y}"><div class="ico c-blue" style="width:40px;height:40px;border-radius:12px">${IC.folder}</div><div>${y} 年${si<0?"（4 科）":""}<small>${qs.length} 題${d?`・已練習 ${d}`:""}${aiCount(qs.map(dsid),"擬答")}</small></div><span class="r">${d===qs.length?"✓ 完成":""}</span></button>`}).join("")}`,(el,close)=>{
     el.querySelectorAll("[data-y]").forEach(b=>b.onclick=()=>{const y=+b.dataset.y;close();
       start({ds:true,key:"ds-y"+y+"-"+si,title:`${y} 年${si<0?"":"・"+DSSHORT[si]}`,ids:dsQs(si).filter(q=>q[0]===y).map(dsid)})});
   });
@@ -544,7 +544,7 @@ function dsSearch(){
     setTimeout(()=>inp.focus(),250);
     inp.oninput=()=>{const k=inp.value.trim();if(k.length<2){res.className="empty";res.innerHTML="輸入兩個字以上開始搜尋";return}
       found=dsQs(S.dsSubj).filter(q=>q[3].includes(k));
-      res.className="";res.innerHTML=found.length?`<button class="btn pri" id="kwgo" style="margin-bottom:12px">練習這 ${found.length} 題</button>`+found.slice(0,30).map((q,i)=>`<button class="sbtn" data-i="${i}"><div style="min-width:0"><span style="font-size:15px">${esc(q[3].slice(0,60))}${q[3].length>60?"…":""}</span><small>${q[0]} 年・${DSSHORT[q[1]]}・第 ${q[2]} 題</small></div></button>`).join(""):`<div class="empty">找不到「${esc(k)}」</div>`;
+      res.className="";res.innerHTML=found.length?`<button class="btn pri" id="kwgo" style="margin-bottom:12px">練習這 ${found.length} 題</button>`+found.slice(0,30).map((q,i)=>`<button class="sbtn" data-i="${i}"><div style="min-width:0"><span style="font-size:15px">${esc(q[3].slice(0,60))}${q[3].length>60?"…":""}</span><small>${q[0]} 年・${DSSHORT[q[1]]}・第 ${q[2]} 題${SAVED.has(dsid(q))?'・<span style="color:#6a3fd1">✨ 已有 AI 擬答</span>':""}</small></div></button>`).join(""):`<div class="empty">找不到「${esc(k)}」</div>`;
       const go=i=>{close();start({ds:true,key:"ds-kw",title:"搜尋：「"+k+"」",ids:found.map(dsid),pos:i,fresh:true})};
       res.querySelector("#kwgo")&&(res.querySelector("#kwgo").onclick=()=>go(0));
       res.querySelectorAll("[data-i]").forEach(b=>b.onclick=()=>go(+b.dataset.i));
@@ -562,14 +562,14 @@ function dsRenderQ(){
     <a class="cbtn" aria-label="原卷" href="${DS.pdf[q[0]+"-"+q[1]]||"#"}" target="_blank" rel="noopener" style="color:inherit">${IC.doc}</a>
   </div><div class="qbar"><i style="width:${(cur.pos+1)/n*100}%"></i></div></div>
   <div class="qbody" id="qbody">
-    <div class="qmeta"><span class="chip" style="background:#e3f5f1;color:#0f7f70">申論</span><span>${q[0]} 年・地政士・${DSSHORT[q[1]]}・第 ${q[2]} 題</span><span class="cchip">${q[4]} 分</span></div>
+    <div class="qmeta"><span class="chip" style="background:#e3f5f1;color:#0f7f70">申論</span><span>${q[0]} 年・地政士・${DSSHORT[q[1]]}・第 ${q[2]} 題</span><span class="cchip">${q[4]} 分</span><span id="qai">${aiChip(id)}</span></div>
     <p class="qtext">${qtxt}</p>
     <div style="display:flex;justify-content:space-between;align-items:baseline;margin:6px 2px 8px"><b style="font-size:16px">我的作答</b><span id="dsSv" style="font-size:13px;color:var(--sub)">${ans?"已儲存・"+fmtT(ans.t):"寫完會自動儲存"}</span></div>
     <textarea id="dsA" placeholder="先列答題架構或寫下重點，再按右下角 ✨ 對照 AI 擬答" style="min-height:200px;font-size:var(--fs);line-height:1.6">${esc(ans?ans.v:"")}</textarea>
-    <button class="btn pri" id="dsAI" style="width:100%;margin-top:12px">${IC.spark.replace('<svg','<svg style="width:18px;height:18px;vertical-align:-3px;margin-right:6px"')}${seen?"再看一次 AI 參考擬答":"看 AI 參考擬答"}</button>
+    <button class="btn pri" id="dsAI" style="width:100%;margin-top:12px">${IC.spark.replace('<svg','<svg style="width:18px;height:18px;vertical-align:-3px;margin-right:6px"')}${dsBtnText(id)}</button>
   </div>
   <div class="fab">
-    <button class="ai" id="fa" aria-label="AI 擬答">${IC.spark}</button>
+    <button class="ai ${SAVED.has(id)?"has":""}" id="fa" aria-label="AI 擬答">${IC.spark}</button>
     <button id="fbm" aria-label="書籤" class="${S.dsBm[id]?"on":""}">${IC.bm}</button>
   </div>
   <div class="qfoot">
@@ -593,7 +593,7 @@ function dsAiSheet(q){
   const u="https://claude.ai/new?q="+encodeURIComponent(`請用繁體中文（台灣用語）為這題台灣地政士普考申論題寫一份參考擬答（${q[0]} 年「${DS.subjects[q[1]]}」第 ${q[2]} 題），先列答題架構，再分段作答並引用相關法條。\n\n${q[3]}`+(mine?`\n\n以下是我的作答，請一併指出遺漏與錯誤：\n${mine.v}`:""));
   sheet(`<h3>✨ AI 參考擬答</h3>${mine?"":`<div class="about" style="margin-bottom:10px">建議先在作答框寫下自己的答案或架構，再對照擬答。</div>`}<div id="aiOut" class="explain" style="margin-top:0;min-height:120px"></div><div class="about" style="font-size:13px;margin-top:8px">考選部不公布申論題答案，本擬答由 Gemini 產生，僅供參考；法條以全國法規資料庫為準。</div><div class="btns"><button class="btn" id="aiRe">重新產生</button><a class="btn" href="${u}" target="_blank" rel="noopener">${mine?"請 Claude 批改":"改問 Claude"}</a></div>`,(el,close)=>{
     const out=el.querySelector("#aiOut");let shown=false;
-    const ok=txt=>{out.innerHTML=md(txt);S.dsAI[id]=Date.now();save();shown=true;const b=$("#dsAI");b&&(b.lastChild.textContent="再看一次 AI 參考擬答")};
+    const ok=txt=>{out.innerHTML=md(txt);S.dsAI[id]=Date.now();save();shown=true;const b=$("#dsAI");b&&(b.lastChild.textContent="再看一次 AI 參考擬答");markSaved(id)};
     const run=async force=>{
       const c=dsCache();shown=false;
       if(c[id]&&!force)return ok(c[id]);
@@ -625,3 +625,16 @@ function dsStats(){
   <div class="about" style="padding:0 4px">申論題沒有標準答案，不計算正確率。「已練習」是寫過作答或看過 AI 擬答的題目。</div>`;
 }
 if(S.exam==="ds")loadDS().catch(()=>{});
+/* ---------- 全站已產生的 AI 解析標示 ---------- */
+const SAVED=new Set();
+(()=>{const st=document.createElement("style");st.textContent=`.aichip{display:inline-block;font-size:12px;font-weight:700;color:#6a3fd1;background:#f0eafd;border-radius:8px;padding:2px 8px;white-space:nowrap}.grid button{position:relative}.aidot{position:absolute;top:5px;right:5px;width:7px;height:7px;border-radius:50%;background:#7c4ddc}.fab .ai{position:relative}.fab .ai.has::after{content:"";position:absolute;top:3px;right:3px;width:11px;height:11px;border-radius:50%;background:#22b07d;border:2px solid #fff}`;document.head.appendChild(st)})();
+function aiChip(id){return SAVED.has(id)?`<span class="aichip">✨ ${id[0]==="d"?"AI 擬答已產生":"AI 已解析"}</span>`:""}
+function aiCount(ids,w){const n=ids.filter(i=>SAVED.has(i)).length;return n?`・<span style="color:#6a3fd1">AI ${w||"解析"} ${n}</span>`:""}
+function dsBtnText(id){return (S.dsAI||{})[id]?"再看一次 AI 參考擬答":SAVED.has(id)?"看 AI 參考擬答（已產生）":"產生 AI 參考擬答（約 20–50 秒）"}
+function markSaved(id){SAVED.add(id);refreshMarks()}
+function refreshMarks(){
+  if(cur&&!$("#quiz").classList.contains("hide")){const id=cur.ids[cur.pos],e=$("#qai");e&&(e.innerHTML=aiChip(id));const f=$("#fa");f&&f.classList.toggle("has",SAVED.has(id));
+    const b=$("#dsAI");b&&(b.lastChild.textContent=dsBtnText(id))}
+  else if(tab==="home"&&!$("#home").classList.contains("hide"))renderHome();
+}
+fetch("/api/saved").then(r=>r.ok?r.json():null).then(d=>{if(d&&d.ids){d.ids.forEach(i=>SAVED.add(i));refreshMarks()}}).catch(()=>{});
