@@ -1,11 +1,20 @@
-// GET /api/explain?id=115-0-17  → { text, model, shared }
+// GET /api/explain?id=115-0-17  → { text, model, shared }（不動產經紀人測驗題）
+// GET /api/explain?id=d115-0-1   → 地政士申論題參考擬答
 // 題庫從 jsDelivr（GitHub yellowmangoman/exam）讀取。
 // 解析結果永久存在 Vercel Blob（explain/<id>.json），所有使用者共用：同一題只問 Gemini 一次。
 // 加 &r=任意值（App 的「重新解析」）才會重新問 Gemini，並覆蓋共用的那份。
 const { get, put } = require("@vercel/blob");
 const DATA = process.env.DATA_URL || "https://cdn.jsdelivr.net/gh/yellowmangoman/exam@b1271091be8814447c020d23dc3e0b0b30891ebe/questions.json";
 const MODELS = ["gemini-3.5-flash", "gemini-flash-latest", "gemini-3.5-flash-lite", "gemini-flash-lite-latest"];
-let DB = null;
+const DS_DATA = process.env.DS_URL || "https://cdn.jsdelivr.net/gh/yellowmangoman/exam@ac1063c6a530a8ac1db1bdf9f60f10ab19b51b16/ds/questions.json";
+let DB = null, DS = null;
+async function loadDS() {
+  if (DS) return DS;
+  const r = await fetch(DS_DATA);
+  if (!r.ok) throw new Error("地政士題庫讀取失敗");
+  DS = await r.json();
+  return DS;
+}
 async function loadImage(path) {
   const r = await fetch(DATA.replace(/questions\.json$/, "") + path);
   if (!r.ok) throw new Error("原卷圖片讀取失敗");
@@ -21,7 +30,7 @@ async function loadDB() {
 function keys() {
   return [process.env.GEMINI_API_KEY, process.env.GEMINI_API_KEY_2].filter(Boolean);
 }
-async function ask(prompt, image) {
+async function ask(prompt, image, maxTokens = 1800) {
   const deadline = Date.now() + 55000;
   let last = "";
   for (const m of MODELS) {
@@ -36,7 +45,7 @@ async function ask(prompt, image) {
           headers: { "Content-Type": "application/json", "x-goog-api-key": k },
           body: JSON.stringify({
             contents: [{ role: "user", parts: [{ text: prompt }, ...(image ? [{ inlineData: { mimeType: "image/png", data: image } }] : [])] }],
-            generationConfig: { temperature: 0.3, maxOutputTokens: 1800, ...(m.startsWith("gemini-3") ? { thinkingConfig: { thinkingLevel: "low" } } : {}) },
+            generationConfig: { temperature: 0.3, maxOutputTokens: maxTokens, ...(m.startsWith("gemini-3") ? { thinkingConfig: { thinkingLevel: "low" } } : {}) },
           }),
         });
         const d = await r.json().catch(() => ({}));
@@ -72,8 +81,8 @@ async function save(id, out) {
 module.exports = async (req, res) => {
   try {
     const id = String(req.query.id || "");
-    const m = id.match(/^(\d{3})-([0-3])-(\d{1,2})$/);
-    if (!m) return res.status(400).json({ error: "題號格式錯誤" });
+    const m = id.match(/^(\d{3})-([0-3])-(\d{1,2})$/), dm = id.match(/^d(\d{3})-([0-3])-([1-4])$/);
+    if (!m && !dm) return res.status(400).json({ error: "題號格式錯誤" });
     const force = req.query.r != null;
     if (!force) {
       const saved = await loadSaved(id);
@@ -83,6 +92,28 @@ module.exports = async (req, res) => {
       }
     }
     if (!keys().length) return res.status(500).json({ error: "伺服器尚未設定 Gemini 金鑰" });
+    if (dm) {
+      const ds = await loadDS();
+      const q = ds.q.find(x => x[0] === +dm[1] && x[1] === +dm[2] && x[2] === +dm[3]);
+      if (!q) return res.status(404).json({ error: "找不到這一題" });
+      const prompt = `你是台灣地政士普考的補習班老師。請用繁體中文（台灣用語）為下面這題申論題寫一份「參考擬答」，給考生對照自己的作答。考選部不公布申論題答案，請依現行法規作答。
+
+題目：民國 ${q[0]} 年專技普考地政士「${ds.subjects[q[1]]}」第 ${q[2]} 題（${q[4]} 分）
+${q[3]}
+
+要求：
+1. 第一段用「**答題架構：**」列出 2–4 個重點，讓考生知道要寫哪幾段。
+2. 擬答依題目的小題（⑴⑵⑶）分段作答；沒有小題就依爭點分段。每段先寫結論，再寫理由。
+3. 引用相關法條（法規名稱與條號），寫出條文重點；有實務見解或函釋可簡短帶到。不確定的條號、字號不要編造。
+4. 涉及計算（例如稅額、應繼分、特留分）要列出算式。
+5. 法規若在考試後有修正，簡短提醒以現行規定為準。
+6. 最後一行用「**得分關鍵：**」說明閱卷重點或常見失分處。
+7. 全文 900 字以內，用簡單的 Markdown（**粗體**、條列），不要用表格。`;
+      const out = await ask(prompt, null, 3600);
+      await save(id, out);
+      res.setHeader("Cache-Control", force ? "no-store" : "public, s-maxage=3600, stale-while-revalidate=86400");
+      return res.status(200).json({ ...out, shared: false });
+    }
     const db = await loadDB();
     const q = db.q.find(x => x[0] === +m[1] && x[1] === +m[2] && x[2] === +m[3]);
     if (!q) return res.status(404).json({ error: "找不到這一題" });
