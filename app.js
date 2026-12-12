@@ -305,8 +305,18 @@ function noteSheet(id){
     el.querySelector("#ns").onclick=()=>{const v=t.value.trim();if(v)S.notes[id]=v;else delete S.notes[id];save();close();renderQ();toast("筆記已儲存")};
   });
 }
+function delatex(t){
+  t=t.replace(/\$\$?([^$\n]+?)\$\$?/g,"$1").replace(/\\\(|\\\)|\\\[|\\\]/g,"");
+  t=t.replace(/\\(left|right|bigl|bigr|Bigl|Bigr|big|Big)\s*(\\\{|\\\}|[()\[\]|.])/g,(m,a,d)=>d==="."?"":d.replace("\\",""));
+  t=t.replace(/\\(text|mathrm|mathbf|textbf|operatorname|mbox)\s*\{([^{}]*)\}/g,"$2");
+  const frac=(a,b)=>{const w=x=>/^[\d.,%\s]+$|^[^\s+\-×÷*/]+$/.test(x.trim())?x.trim():"("+x.trim()+")";return w(a)+"/"+w(b)};
+  for(let i=0;i<6;i++){const u=t.replace(/\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g,(m,a,b)=>frac(a,b)).replace(/\\sqrt\s*\{([^{}]*)\}/g,"√($1)").replace(/\^\{([^{}]*)\}/g,"^$1").replace(/_\{([^{}]*)\}/g,"_$1");if(u===t)break;t=u}
+  const sym={times:"×",cdot:"×",div:"÷",pm:"±",le:"≤",leq:"≤",ge:"≥",geq:"≥",neq:"≠",ne:"≠",approx:"≈",times:"×",rightarrow:"→",Rightarrow:"⇒",to:"→",infty:"∞",sum:"Σ",Delta:"Δ",alpha:"α",beta:"β",theta:"θ"};
+  t=t.replace(/\\([A-Za-z]+)(?![A-Za-z])/g,(m,k)=>k in sym?sym[k]:(/^(quad|qquad)$/.test(k)?" ":m));
+  return t.replace(/\\[,;:! ]/g," ").replace(/\\%/g,"%").replace(/\\\{/g,"{").replace(/\\\}/g,"}").replace(/\((-?[\d.,]+)\)\s*\/\s*\((-?[\d.,]+)\)/g,"$1/$2").replace(/\(\(([^()]*)\)\)/g,"($1)");
+}
 function md(t){
-  let h=esc(t.replace(/\$\$?([^$\n]+?)\$\$?/g,"$1").replace(/\\(times|cdot)/g,"×").replace(/\\frac\{([^}]*)\}\{([^}]*)\}/g,"($1)/($2)")).replace(/\*\*(.+?)\*\*/g,"<b>$1</b>").replace(/^#{1,4}\s*(.+)$/gm,"<b>$1</b>").replace(/^\s*[-*]\s+/gm,"• ").replace(/^&gt;\s?/gm,"");
+  let h=esc(delatex(t)).replace(/\*\*(.+?)\*\*/g,"<b>$1</b>").replace(/^#{1,4}\s*(.+)$/gm,"<b>$1</b>").replace(/^\s*[-*]\s+/gm,"• ").replace(/^&gt;\s?/gm,"");
   return h.replace(/\n{2,}/g,"<br><br>").replace(/\n/g,"<br>");
 }
 function logAI(id){S.ai=S.ai||{};S.ai[id]=Date.now();save()}
