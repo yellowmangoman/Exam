@@ -311,8 +311,9 @@ function delatex(t){
   t=t.replace(/\\(text|mathrm|mathbf|textbf|operatorname|mbox)\s*\{([^{}]*)\}/g,"$2");
   const frac=(a,b)=>{const w=x=>/^[\d.,%\s]+$|^[^\s+\-×÷*/]+$/.test(x.trim())?x.trim():"("+x.trim()+")";return w(a)+"/"+w(b)};
   for(let i=0;i<6;i++){const u=t.replace(/\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g,(m,a,b)=>frac(a,b)).replace(/\\sqrt\s*\{([^{}]*)\}/g,"√($1)").replace(/\^\{([^{}]*)\}/g,"^$1").replace(/_\{([^{}]*)\}/g,"_$1");if(u===t)break;t=u}
-  const sym={times:"×",cdot:"×",div:"÷",pm:"±",le:"≤",leq:"≤",ge:"≥",geq:"≥",neq:"≠",ne:"≠",approx:"≈",times:"×",rightarrow:"→",Rightarrow:"⇒",to:"→",infty:"∞",sum:"Σ",Delta:"Δ",alpha:"α",beta:"β",theta:"θ"};
-  t=t.replace(/\\([A-Za-z]+)(?![A-Za-z])/g,(m,k)=>k in sym?sym[k]:(/^(quad|qquad)$/.test(k)?" ":m));
+  const sym={times:"×",cdot:"×",ast:"×",div:"÷",pm:"±",mp:"∓",le:"≤",leq:"≤",leqslant:"≤",ge:"≥",geq:"≥",geqslant:"≥",neq:"≠",ne:"≠",approx:"≈",fallingdotseq:"≒",risingdotseq:"≓",doteq:"≐",simeq:"≃",sim:"～",cong:"≅",equiv:"≡",lt:"<",gt:">",ll:"≪",gg:"≫",rightarrow:"→",Rightarrow:"⇒",longrightarrow:"→",Longrightarrow:"⇒",leftarrow:"←",Leftarrow:"⇐",leftrightarrow:"↔",Leftrightarrow:"⇔",iff:"⇔",implies:"⇒",to:"→",infty:"∞",sum:"Σ",prod:"Π",Delta:"Δ",delta:"δ",alpha:"α",beta:"β",gamma:"γ",theta:"θ",lambda:"λ",mu:"μ",pi:"π",sigma:"σ",rho:"ρ",therefore:"∴",because:"∵",circ:"°",degree:"°",prime:"′",cdots:"⋯",ldots:"…",dots:"…",vdots:"⋮",times:"×",percent:"%",bullet:"•",checkmark:"✓",square:"□",star:"★"};
+  t=t.replace(/\\([A-Za-z]+)(?![A-Za-z])\s?/g,(m,k)=>k in sym?sym[k]+(/\s$/.test(m)?" ":""):(/^(quad|qquad|space|enspace)$/.test(k)?" ":(/^(displaystyle|textstyle|limits|nolimits|boxed|underline|overline|hat|bar|vec|tilde)$/.test(k)?"":k+(/\s$/.test(m)?" ":""))));
+  t=t.replace(/(^|[^\\])\{([^{}\n]*)\}/g,"$1$2");
   return t.replace(/\\[,;:! ]/g," ").replace(/\\%/g,"%").replace(/\\\{/g,"{").replace(/\\\}/g,"}").replace(/\((-?[\d.,]+)\)\s*\/\s*\((-?[\d.,]+)\)/g,"$1/$2").replace(/\(\(([^()]*)\)\)/g,"($1)");
 }
 function md(t){
@@ -648,3 +649,26 @@ function refreshMarks(){
   else if(tab==="home"&&!$("#home").classList.contains("hide"))renderHome();
 }
 fetch("/api/saved").then(r=>r.ok?r.json():null).then(d=>{if(d&&d.ids){d.ids.forEach(i=>SAVED.add(i));refreshMarks()}}).catch(()=>{});
+
+/* ---------- 自動更新：發現正式站換了新版 app.js 就重新載入 ---------- */
+(function(){
+  const me=(document.currentScript&&document.currentScript.src||"").match(/exam@([0-9a-f]{7,40})\//);
+  if(!me||location.protocol!=="https:")return;
+  let busy=false,last=Date.now(),bar=null;
+  const inQuiz=()=>cur&&!$("#quiz").classList.contains("hide");
+  function showBar(){
+    if(bar)return;bar=document.createElement("button");bar.textContent="有新版本，點這裡更新";
+    bar.style.cssText="position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));z-index:9999;border:0;border-radius:999px;padding:10px 18px;background:#1d4fb8;color:#fff;font-size:15px;font-weight:700;box-shadow:0 6px 20px rgba(0,0,0,.25)";
+    bar.onclick=()=>location.reload();document.body.appendChild(bar);
+  }
+  function check(){
+    if(busy||document.hidden)return;busy=true;last=Date.now();
+    fetch("/?v="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.text():"").then(h=>{
+      const m=h.match(/exam@([0-9a-f]{7,40})\/app\.js/);
+      if(m&&m[1]!==me[1]){let tried="";try{tried=sessionStorage.getItem("rea_upd")||""}catch(e){}if(inQuiz()||tried===m[1])showBar();else{try{sessionStorage.setItem("rea_upd",m[1])}catch(e){}location.reload()}}
+    }).catch(()=>{}).finally(()=>{busy=false});
+  }
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden&&Date.now()-last>60000)check()});
+  setInterval(check,30*60*1000);
+  setTimeout(check,3000);
+})();

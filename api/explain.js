@@ -108,7 +108,8 @@ ${q[3]}
 4. 涉及計算（例如稅額、應繼分、特留分）要列出算式。
 5. 法規若在考試後有修正，簡短提醒以現行規定為準。
 6. 最後一行用「**得分關鍵：**」說明閱卷重點或常見失分處。
-7. 全文 900 字以內，用簡單的 Markdown（**粗體**、條列），不要用表格。`;
+7. 全文 900 字以內，用簡單的 Markdown（**粗體**、條列），不要用表格。
+8. 不要用 LaTeX（不要出現 $、\\frac、\\div 等反斜線指令），算式直接用一般文字與 × ÷ ≈ ≒ % 等符號，分數寫成 a/b。`;
       const out = await ask(prompt, null, 3600);
       await save(id, out);
       res.setHeader("Cache-Control", force ? "no-store" : "public, s-maxage=3600, stale-while-revalidate=86400");
@@ -133,7 +134,8 @@ ${ans}
 3. 逐一說明每個選項對或錯的理由，每個選項一到兩句。
 4. 最後一行用「記憶口訣：」給一個好記的重點。
 5. 如果題目涉及計算，列出算式。法規若在考試後有修正，簡短提醒。
-6. 全文 400 字以內，用簡單的 Markdown（**粗體**、條列），不要用表格。`;
+6. 全文 400 字以內，用簡單的 Markdown（**粗體**、條列），不要用表格。
+7. 不要用 LaTeX（不要出現 $、\\frac、\\div 等反斜線指令），算式直接用一般文字與 × ÷ ≈ ≒ % 等符號，分數寫成 a/b。`;
     const out = await ask(prompt, image);
     await save(id, out);
     res.setHeader("Cache-Control", force ? "no-store" : "public, s-maxage=3600, stale-while-revalidate=86400");
