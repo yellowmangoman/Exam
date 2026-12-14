@@ -30,7 +30,7 @@ async function loadDB() {
 function keys() {
   return [process.env.GEMINI_API_KEY, process.env.GEMINI_API_KEY_2].filter(Boolean);
 }
-async function ask(prompt, image, maxTokens = 1800) {
+async function ask(prompt, image, maxTokens = 4096) {
   const deadline = Date.now() + 55000;
   let last = "";
   for (const m of MODELS) {
@@ -38,7 +38,8 @@ async function ask(prompt, image, maxTokens = 1800) {
       const left = deadline - Date.now();
       if (left < 4000) throw new Error(last || "逾時");
       const ctl = new AbortController();
-      const t = setTimeout(() => ctl.abort(), left - 1500);
+      // 第一個模型最多等 25 秒，卡住時留時間給備用模型
+      const t = setTimeout(() => ctl.abort(), m === MODELS[0] ? Math.min(25000, left - 1500) : left - 1500);
       try {
         const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, {
           method: "POST", signal: ctl.signal,
@@ -50,7 +51,10 @@ async function ask(prompt, image, maxTokens = 1800) {
         });
         const d = await r.json().catch(() => ({}));
         if (!r.ok) { last = `${m} ${r.status}`; if (r.status === 429) continue; break; }
-        const text = (d.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.text || "").join("").trim();
+        const c = d.candidates?.[0] || {};
+        const text = (c.content?.parts || []).filter(p => !p.thought).map(p => p.text || "").join("").trim();
+        // 被截斷（MAX_TOKENS）或被擋（SAFETY 等）的回應不採用、不存檔，改試下一個模型
+        if (c.finishReason && c.finishReason !== "STOP") { last = `${m} 回應不完整（${c.finishReason}）`; break; }
         if (text) return { text, model: m };
         last = `${m} 空白回應`;
       } catch (e) { last = `${m} ${e.name === "AbortError" ? "逾時" : e.message}`; }
@@ -110,7 +114,7 @@ ${q[3]}
 6. 最後一行用「**得分關鍵：**」說明閱卷重點或常見失分處。
 7. 全文 900 字以內，用簡單的 Markdown（**粗體**、條列），不要用表格。
 8. 不要用 LaTeX（不要出現 $、\\frac、\\div 等反斜線指令），算式直接用一般文字與 × ÷ ≈ ≒ % 等符號，分數寫成 a/b。`;
-      const out = await ask(prompt, null, 3600);
+      const out = await ask(prompt, null, 8192);
       await save(id, out);
       res.setHeader("Cache-Control", force ? "no-store" : "public, s-maxage=3600, stale-while-revalidate=86400");
       return res.status(200).json({ ...out, shared: false });
