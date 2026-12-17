@@ -507,6 +507,7 @@ function dsHome(){
     <div style="flex:1;min-width:0"><h2>${esc(title)}</h2><p>地政士普考・申論題・${ys.length} 個年度・${qs.length} 題</p></div>
     <button class="pill" id="swSubj">切換</button></div>
   <button class="cont" id="goSeq"><div class="ico">${IC.play}</div><div><h3>${S.pos[key]?"繼續練習":"開始練習"}</h3><p>第 ${p+1} 題・共 ${qs.length} 題</p></div><div class="bar"><i style="width:${qs.length?((p+1)/qs.length*100).toFixed(1):0}%"></i></div></button>
+  ${podCard(si)}
   <div class="sec">練習模式</div>
   <div class="card list">
     <button class="row" id="goYear"><div class="ico c-blue">${IC.folder}</div><div><h4>年度考卷</h4><p>${si<0?"每年 4 科、16 題":"每年 4 題，與考場一樣"}（民國 ${ys[ys.length-1]}–${ys[0]} 年）</p></div>${IC.chev}</button>
@@ -521,7 +522,7 @@ function dsHome(){
   </div>
   <div class="sec">練習進度</div>
   <div class="card prog">${(si<0?[0,1,2,3]:[si]).map(dsProg).join("")}</div>`;
-  bindExamSeg();
+  bindExamSeg();podBind(si);
   $("#swSubj").onclick=dsPickSubject;
   $("#goSeq").onclick=()=>start({ds:true,key,title:title,ids:qs.map(dsid),pos:p});
   $("#goYear").onclick=dsPickYear;
@@ -650,12 +651,144 @@ function refreshMarks(){
 }
 fetch("/api/saved").then(r=>r.ok?r.json():null).then(d=>{if(d&&d.ids){d.ids.forEach(i=>SAVED.add(i));refreshMarks()}}).catch(()=>{});
 
+/* ---------- 地政士 Podcast：申論題雙人講解，依序播放 ---------- */
+const POD={d:null,loading:null,a:null,i:-1,st:null,lastSave:0};
+const PODIC={
+ head:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="5" height="7" rx="2" fill="currentColor"/><rect x="16" y="14" width="5" height="7" rx="2" fill="currentColor"/></svg>',
+ pause:'<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4.5" width="4.2" height="15" rx="1.3"/><rect x="13.8" y="4.5" width="4.2" height="15" rx="1.3"/></svg>',
+ back15:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/><text x="12" y="15.6" font-size="7.5" font-weight="700" text-anchor="middle" fill="currentColor" stroke="none">15</text></svg>',
+ fwd15:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v4h-4"/><text x="12" y="15.6" font-size="7.5" font-weight="700" text-anchor="middle" fill="currentColor" stroke="none">15</text></svg>',
+ next:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 5.2v13.6a1 1 0 0 0 1.5.86L16 13.5V18a1 1 0 0 0 2 0V6a1 1 0 0 0-2 0v4.5L6.5 4.34A1 1 0 0 0 5 5.2z"/></svg>',
+ prev:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 5.2v13.6a1 1 0 0 1-1.5.86L8 13.5V18a1 1 0 0 1-2 0V6a1 1 0 0 1 2 0v4.5l9.5-6.16A1 1 0 0 1 19 5.2z"/></svg>',
+ list:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1.3" fill="currentColor"/><circle cx="4.5" cy="12" r="1.3" fill="currentColor"/><circle cx="4.5" cy="18" r="1.3" fill="currentColor"/></svg>'
+};
+const PODSPD=[1,1.25,1.5,1.75,2,0.8];
+function podSt(){if(POD.st)return POD.st;let s=null;try{s=JSON.parse(localStorage.getItem("rea_pod"))}catch(e){}return POD.st=Object.assign({i:0,t:{},done:{},rate:1,on:false},s||{})}
+function podSave(){try{localStorage.setItem("rea_pod",JSON.stringify(POD.st))}catch(e){}}
+function podLoad(){
+  if(POD.d)return Promise.resolve(POD.d);
+  return POD.loading||(POD.loading=fetch((ME||"")+"ds/podcast.json").then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{POD.d=d;return d}).catch(e=>{POD.loading=null;throw e}));
+}
+function podT(s){s=Math.max(0,Math.floor(s||0));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return (h?h+":"+String(m).padStart(2,"0"):m)+":"+String(x).padStart(2,"0")}
+function podMin(s){return Math.round(s/60)+" 分"}
+function podEp(i){const e=POD.d.eps[i];return e&&{s:e[0],n:e[1],t:e[2],f:e[3],d:e[4]}}
+function podShort(si){return ["民法","土地法規","土地登記","土地稅"][si]||""}
+function podIdx(si){return POD.d.eps.map((e,i)=>e[0]===si?i:-1).filter(i=>i>=0)}
+/* 首頁卡片 */
+function podCard(si){
+  if(!POD.d){podLoad().then(()=>{if(S.exam==="ds"&&tab==="home"&&$("#quiz").classList.contains("hide"))renderHome()},()=>{});
+    return `<div class="sec">Podcast 申論題講解</div><div class="card list"><div class="row"><div class="ico c-teal">${PODIC.head}</div><div><h4>載入集數中…</h4><p>雙人對談講解歷屆申論題</p></div></div></div>`}
+  const st=podSt(),eps=POD.d.eps,all=eps.length,tot=eps.reduce((a,e)=>a+e[4],0);
+  const i=Math.min(st.i||0,all-1),e=podEp(i),pos=st.t[e.f]||0,nd=eps.filter(x=>st.done[x[3]]).length;
+  const playing=POD.a&&!POD.a.paused;
+  const mine=si>=0?podIdx(si):[];
+  return `<div class="sec" style="display:flex;justify-content:space-between"><span>Podcast 申論題講解</span><span style="font-weight:500">${all} 集・約 ${(tot/3600).toFixed(1)} 小時</span></div>
+  <div class="card list">
+    <button class="row" id="podGo"><div class="ico" style="background:#0f9d8a">${playing?PODIC.pause:IC.play}</div><div style="min-width:0"><h4>${playing?"暫停播放":(st.on||pos||nd)?"繼續依序播放":"依序播放全部"}</h4><p>${podShort(e.s)}第 ${e.n} 集・${esc(e.t)}${pos>5?`・聽到 ${podT(pos)}`:""}</p></div>${IC.chev}</button>
+    ${si>=0?`<button class="row" id="podSubj"><div class="ico c-teal">${PODIC.head}</div><div><h4>從本科第 1 集播放</h4><p>${esc(POD.d.subjects[si])}・${mine.length} 集，播完自動接下一科</p></div>${IC.chev}</button>`:""}
+    <button class="row" id="podList"><div class="ico c-blue">${PODIC.list}</div><div><h4>集數清單</h4><p>已聽完 ${nd}／${all} 集・點任一集從那裡開始依序播放</p></div>${IC.chev}</button>
+  </div>`;
+}
+function podBind(si){
+  const g=$("#podGo");if(!g)return;
+  g.onclick=()=>{if(POD.a&&!POD.a.paused){POD.a.pause();return}podPlay(Math.min(podSt().i||0,POD.d.eps.length-1))};
+  const s=$("#podSubj");s&&(s.onclick=()=>{const i=podIdx(si)[0];podSt().t[podEp(i).f]=0;podPlay(i)});
+  $("#podList").onclick=podListSheet;
+}
+function podListSheet(){
+  podLoad().then(()=>{
+    const st=podSt(),cur=POD.a&&POD.i>=0?POD.i:st.i;
+    const html=POD.d.subjects.map((nm,si)=>`<div class="sec" style="margin-top:14px">${esc(nm)}</div><div class="card list" style="box-shadow:none;background:#f6f8fb">${podIdx(si).map(i=>{const e=podEp(i),p=st.t[e.f]||0,dn=st.done[e.f];
+      return `<button class="row" data-p="${i}" style="${i===cur?"background:#e6f4f1;border-radius:16px":""}"><div style="flex:none;width:30px;text-align:center;font-weight:800;color:${i===cur?"#0f9d8a":"var(--sub)"}">${e.n}</div><div style="min-width:0"><h4 style="font-size:16px">${esc(e.t)}</h4><p>${podMin(e.d)}${dn?"・✓ 已聽完":p>5?`・聽到 ${podT(p)}`:""}${i===cur?"・目前這集":""}</p></div></button>`}).join("")}</div>`).join("");
+    sheet(`<h3>Podcast 集數清單</h3><div class="about">點一集就從那裡開始，播完自動接下一集。${esc(POD.d.note||"")}</div>${html}<div style="height:8px"></div>`,(el,close)=>{
+      el.querySelectorAll("[data-p]").forEach(b=>b.onclick=()=>{close();podPlay(+b.dataset.p)});
+      const c=el.querySelector(`[data-p="${cur}"]`);c&&setTimeout(()=>c.scrollIntoView({block:"center"}),250);
+    });
+  },()=>toast("Podcast 清單載入失敗，請檢查網路"));
+}
+/* 播放 */
+function podAudio(){
+  if(POD.a)return POD.a;
+  const a=POD.a=new Audio();a.preload="auto";
+  a.addEventListener("timeupdate",()=>{podUI();const now=Date.now();if(now-POD.lastSave>4000){POD.lastSave=now;podRemember()}});
+  a.addEventListener("play",()=>{podUI();podHomeRefresh();if(navigator.mediaSession)navigator.mediaSession.playbackState="playing"});
+  a.addEventListener("pause",()=>{podRemember();podUI();podHomeRefresh();if(navigator.mediaSession)navigator.mediaSession.playbackState="paused"});
+  a.addEventListener("loadedmetadata",()=>{const e=podEp(POD.i),p=podSt().t[e.f]||0;if(p>3&&p<a.duration-5)a.currentTime=p;a.playbackRate=podSt().rate||1;podUI()});
+  a.addEventListener("ended",()=>{const st=podSt(),e=podEp(POD.i);st.done[e.f]=1;st.t[e.f]=0;podSave();
+    if(POD.i+1<POD.d.eps.length){st.t[podEp(POD.i+1).f]=st.done[podEp(POD.i+1).f]?0:(st.t[podEp(POD.i+1).f]||0);podPlay(POD.i+1)}
+    else{st.i=0;st.on=false;podSave();podUI();podHomeRefresh();toast("全部集數都播完了")}});
+  a.addEventListener("error",()=>{if(POD.i>=0)toast("音檔載入失敗，請檢查網路")});
+  if(navigator.mediaSession){const ms=navigator.mediaSession,h=(k,f)=>{try{ms.setActionHandler(k,f)}catch(e){}};
+    h("play",()=>a.play());h("pause",()=>a.pause());
+    h("seekbackward",()=>podSeek(-15));h("seekforward",()=>podSeek(15));
+    h("previoustrack",()=>podPrev());h("nexttrack",()=>podNext());
+    h("seekto",d=>{if(d&&d.seekTime!=null)a.currentTime=d.seekTime});}
+  return a;
+}
+function podRemember(){if(!POD.a||POD.i<0)return;const st=podSt(),e=podEp(POD.i),t=POD.a.currentTime||0;st.i=POD.i;st.t[e.f]=(POD.a.duration&&t>POD.a.duration-8)?0:t;if(POD.a.duration&&t>POD.a.duration-8)st.done[e.f]=1;podSave()}
+function podPlay(i){
+  podLoad().then(()=>{
+    const a=podAudio(),e=podEp(i);if(!e)return;
+    if(POD.i!==i||!a.src){POD.i=i;a.src=POD.d.base+e.f}
+    const st=podSt();st.i=i;st.on=true;podSave();
+    if(navigator.mediaSession&&window.MediaMetadata)navigator.mediaSession.metadata=new MediaMetadata({title:`第${e.n}集 ${e.t}`,artist:"國考考古通・地政士",album:POD.d.subjects[e.s]+" Podcast",artwork:[{src:"/apple-touch-icon.png",sizes:"180x180",type:"image/png"},{src:"/icon-192.png",sizes:"192x192",type:"image/png"}]});
+    a.playbackRate=st.rate||1;
+    const p=a.play();p&&p.catch(()=>toast("點一下播放鍵開始播放"));
+    podUI(true);podHomeRefresh();
+  },()=>toast("Podcast 清單載入失敗，請檢查網路"));
+}
+function podSeek(d){const a=POD.a;if(!a)return;a.currentTime=Math.max(0,Math.min((a.duration||1e9)-1,a.currentTime+d));podRemember()}
+function podNext(){if(POD.i<0)return;if(POD.i+1<POD.d.eps.length){podRemember();podPlay(POD.i+1)}else toast("已經是最後一集")}
+function podPrev(){if(POD.i<0)return;if(POD.a&&POD.a.currentTime>8){POD.a.currentTime=0;return}if(POD.i>0){podRemember();podSt().t[podEp(POD.i-1).f]=0;podPlay(POD.i-1)}else POD.a.currentTime=0}
+function podStop(){if(POD.a){POD.a.pause();podRemember()}const st=podSt();st.on=false;podSave();POD.i=-1;if(POD.a){POD.a.removeAttribute("src");POD.a.load()}podUI();podHomeRefresh()}
+function podHomeRefresh(){if(S.exam==="ds"&&tab==="home"&&!$("#home").classList.contains("hide")&&$("#podGo")){const y=window.scrollY;renderHome();window.scrollTo(0,y)}}
+/* 迷你播放列（主畫面三個分頁時顯示，答題中隱藏但聲音照常播放） */
+function podBar(){
+  let b=$("#podBar");if(b)return b;
+  b=document.createElement("div");b.id="podBar";b.className="podbar hide";
+  b.innerHTML=`<div class="pbt" id="pbT"><b></b><span></span></div><button class="pbx" id="pbX" aria-label="關閉">✕</button>
+  <input type="range" id="pbR" min="0" max="1000" value="0" aria-label="播放進度"><div class="pbm"><span id="pbC">0:00</span><span id="pbD">0:00</span></div>
+  <div class="pbc"><button id="pbSp" class="pbs">1×</button><button id="pbPv" aria-label="上一集">${PODIC.prev}</button><button id="pbB" aria-label="倒退 15 秒">${PODIC.back15}</button><button id="pbP" class="pbp" aria-label="播放">${IC.play}</button><button id="pbF" aria-label="快轉 15 秒">${PODIC.fwd15}</button><button id="pbN" aria-label="下一集">${PODIC.next}</button><button id="pbL" aria-label="集數清單">${PODIC.list}</button></div>`;
+  document.body.appendChild(b);
+  $("#pbP").onclick=()=>{const a=POD.a;if(!a||POD.i<0)return podPlay(podSt().i||0);a.paused?a.play().catch(()=>{}):a.pause()};
+  $("#pbB").onclick=()=>podSeek(-15);$("#pbF").onclick=()=>podSeek(15);
+  $("#pbN").onclick=podNext;$("#pbPv").onclick=podPrev;$("#pbL").onclick=podListSheet;$("#pbT").onclick=podListSheet;
+  $("#pbX").onclick=podStop;
+  $("#pbSp").onclick=()=>{const st=podSt(),k=(PODSPD.indexOf(st.rate||1)+1)%PODSPD.length;st.rate=PODSPD[k];podSave();if(POD.a)POD.a.playbackRate=st.rate;podUI();toast("播放速度 "+st.rate+"×")};
+  const r=$("#pbR");let drag=false;
+  r.addEventListener("input",()=>{drag=true;const a=POD.a;if(a&&a.duration)$("#pbC").textContent=podT(r.value/1000*a.duration)});
+  r.addEventListener("change",()=>{drag=false;const a=POD.a;if(a&&a.duration){a.currentTime=r.value/1000*a.duration;podRemember()}});
+  b._drag=()=>drag;
+  new MutationObserver(()=>podUI()).observe($("#tabbar"),{attributes:true,attributeFilter:["class"]});
+  return b;
+}
+function podUI(){
+  const b=podBar(),on=POD.i>=0&&POD.d,show=on&&!$("#tabbar").classList.contains("hide");
+  b.classList.toggle("hide",!show);document.body.classList.toggle("podon",!!show);
+  if(!on)return;
+  const a=POD.a,e=podEp(POD.i),d=(a&&a.duration)||e.d,c=(a&&a.currentTime)||0;
+  b.querySelector("#pbT b").textContent=`${podShort(e.s)}第 ${e.n} 集`;b.querySelector("#pbT span").textContent=e.t;
+  if(!b._drag())$("#pbR").value=d?Math.round(c/d*1000):0;
+  if(!b._drag())$("#pbC").textContent=podT(c);$("#pbD").textContent=podT(d);
+  $("#pbP").innerHTML=a&&!a.paused?PODIC.pause:IC.play;
+  $("#pbSp").textContent=(podSt().rate||1)+"×";
+}
+(()=>{const st=document.createElement("style");st.textContent=`.podbar{position:fixed;left:50%;transform:translateX(-50%);width:calc(100% - 24px);max-width:616px;bottom:calc(84px + var(--safe-b));z-index:19;background:rgba(255,255,255,.97);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-radius:22px;box-shadow:0 6px 24px rgba(20,30,60,.16);padding:10px 14px 8px;border:1px solid #d7ece8}
+.podbar.hide{display:none}.podbar .pbt{display:flex;gap:8px;align-items:baseline;padding-right:30px;white-space:nowrap;overflow:hidden;cursor:pointer}.podbar .pbt b{color:#0f9d8a;font-size:14px;flex:none}.podbar .pbt span{font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis}
+.podbar .pbx{position:absolute;top:6px;right:8px;width:30px;height:30px;border-radius:50%;color:var(--sub);font-size:15px}
+.podbar input[type=range]{width:100%;margin:6px 0 0;accent-color:#0f9d8a;height:22px}.podbar .pbm{display:flex;justify-content:space-between;font-size:12px;color:var(--sub);margin-top:-2px;font-variant-numeric:tabular-nums}
+.podbar .pbc{display:flex;align-items:center;justify-content:space-between;margin-top:2px}.podbar .pbc button{width:40px;height:40px;display:grid;place-items:center;color:var(--ink);border-radius:50%}.podbar .pbc button svg{width:24px;height:24px}
+.podbar .pbc .pbp{width:48px;height:48px;background:#0f9d8a;color:#fff}.podbar .pbc .pbp svg{width:24px;height:24px}.podbar .pbc .pbs{width:auto;min-width:44px;padding:0 8px;border-radius:999px;background:#e6f4f1;color:#0f9d8a;font-weight:800;font-size:14px;height:32px}
+body.podon .view{padding-bottom:calc(250px + var(--safe-b))}`;document.head.appendChild(st)})();
+/* 重新開啟 App：保留上次這一集與位置，顯示迷你播放列（不自動播放） */
+(()=>{const st=podSt();if(st.on)podLoad().then(()=>{if(POD.i<0){POD.i=Math.min(st.i||0,POD.d.eps.length-1);const a=podAudio();a.preload="metadata";a.src=POD.d.base+podEp(POD.i).f;podUI()}}).catch(()=>{})})();
+
 /* ---------- 自動更新：發現正式站換了新版 app.js 就重新載入 ---------- */
 (function(){
   const me=(document.currentScript&&document.currentScript.src||"").match(/exam@([0-9a-f]{7,40})\//);
   if(!me||location.protocol!=="https:")return;
   let busy=false,last=Date.now(),bar=null;
-  const inQuiz=()=>cur&&!$("#quiz").classList.contains("hide");
+  const inQuiz=()=>(cur&&!$("#quiz").classList.contains("hide"))||(POD.a&&!POD.a.paused);
   function showBar(){
     if(bar)return;bar=document.createElement("button");bar.textContent="有新版本，點這裡更新";
     bar.style.cssText="position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));z-index:9999;border:0;border-radius:999px;padding:10px 18px;background:#1d4fb8;color:#fff;font-size:15px;font-weight:700;box-shadow:0 6px 20px rgba(0,0,0,.25)";
