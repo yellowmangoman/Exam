@@ -14,3 +14,5 @@
 
 - 改了 `app.js`／`app.css`：推送後，把外殼裡兩處 commit 換成新的，再部署。
 - 只改 `api/`：部署時也要帶目前的 `deploy/index.html`，不要用舊部署的外殼，否則畫面會退回舊版（語音課程會消失）。
+- `api/` 一律以 repo 裡的檔案為準（2026-12-23 起 `api/explain.js` 先讀 `explain/claude.json` 靜態解析，`api/saved.js` 合併靜態檔與 Blob 清單）。不要沿用舊部署的 api 檔，否則 Claude 解析會讀不到（Vercel Blob 已停權）。
+- 新增 Claude 解析：`tools/up.py` 併入 `explain/claude.json` → 推送 → 把兩個 api 檔裡 `STATIC` 的 commit 換成新的 → 部署。
