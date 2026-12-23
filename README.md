@@ -7,3 +7,10 @@
 - `questions.json`：`{subjects, pdf, q:[[年, 科目序, 題號, 題幹, [選項1-4], 答案, 圖片]]}`；答案 `*` 表示一律給分。
 - `img/`：含公式或數字圖片的題目原卷截圖。
 - `voice/lessons.json`：經紀人 40 堂語音課程（代碼、標題、科目、週次、秒數、逐句稿與時間、課後題題號）。音檔在 `podcast-audio-1`～`3` 分支（每份小於 50 MB，jsDelivr 上限），`app.js` 的 `VREF` 固定指向各分支的 commit。
+
+## 部署注意
+
+正式站（Vercel，未連 Git）的 `index.html` 是 `deploy/index.html` 這個小外殼，不是根目錄的 `index.html`。外殼用 jsDelivr 固定載入某個 commit 的 `app.css`、`app.js`。
+
+- 改了 `app.js`／`app.css`：推送後，把外殼裡兩處 commit 換成新的，再部署。
+- 只改 `api/`：部署時也要帶目前的 `deploy/index.html`，不要用舊部署的外殼，否則畫面會退回舊版（語音課程會消失）。
