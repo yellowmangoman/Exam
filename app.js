@@ -1,4 +1,7 @@
 "use strict";
+// 解析內容改版時把 AIVER 換新，清掉使用者瀏覽器裡的舊解析快取（不影響進度、筆記、作答）
+const AIVER="20261223b";
+try{if(localStorage.getItem("rea_aiver")!==AIVER){localStorage.removeItem("rea_ai");localStorage.removeItem("rea_dsai");localStorage.setItem("rea_aiver",AIVER)}}catch(e){}
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const IC={
