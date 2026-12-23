@@ -678,6 +678,8 @@ function podLoad(){
 function podT(s){s=Math.max(0,Math.floor(s||0));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return (h?h+":"+String(m).padStart(2,"0"):m)+":"+String(x).padStart(2,"0")}
 function podMin(s){return Math.round(s/60)+" 分"}
 function podEp(i){const e=POD.d.eps[i];return e&&{s:e[0],n:e[1],t:e[2],f:e[3],d:e[4]}}
+// 音檔放 GitHub 的 ds-podcast-civil／land／reg／tax 分支，bases 依科目序固定指向各分支的 commit
+function podSrc(e){return POD.d.bases[e.s]+e.f}
 function podShort(si){return ["民法","土地法規","土地登記","土地稅"][si]||""}
 function podIdx(si){return POD.d.eps.map((e,i)=>e[0]===si?i:-1).filter(i=>i>=0)}
 /* 首頁卡片 */
@@ -736,7 +738,7 @@ function podRemember(){if(!POD.a||POD.i<0)return;const st=podSt(),e=podEp(POD.i)
 function podPlay(i){
   podLoad().then(()=>{
     const a=podAudio(),e=podEp(i);if(!e)return;
-    if(POD.i!==i||!a.src){POD.i=i;a.src=POD.d.base+e.f}
+    if(POD.i!==i||!a.src){POD.i=i;a.src=podSrc(e)}
     const st=podSt();st.i=i;st.on=true;podSave();
     if(navigator.mediaSession&&window.MediaMetadata)navigator.mediaSession.metadata=podMeta(e);
     a.playbackRate=st.rate||1;
@@ -789,7 +791,7 @@ function podUI(){
 .podbar .pbc .pbp{width:48px;height:48px;background:#0f9d8a;color:#fff}.podbar .pbc .pbp svg{width:24px;height:24px}.podbar .pbc .pbs{width:auto;min-width:44px;padding:0 8px;border-radius:999px;background:#e6f4f1;color:#0f9d8a;font-weight:800;font-size:14px;height:32px}
 body.podon .view{padding-bottom:calc(250px + var(--safe-b))}`;document.head.appendChild(st)})();
 /* 重新開啟 App：保留上次這一集與位置，顯示迷你播放列（不自動播放） */
-(()=>{const st=podSt();if(st.on)podLoad().then(()=>{if(POD.i<0){POD.i=Math.min(st.i||0,POD.d.eps.length-1);const a=podAudio();a.preload="metadata";a.src=POD.d.base+podEp(POD.i).f;podUI()}}).catch(()=>{})})();
+(()=>{const st=podSt();if(st.on)podLoad().then(()=>{if(POD.i<0){POD.i=Math.min(st.i||0,POD.d.eps.length-1);const a=podAudio();a.preload="metadata";a.src=podSrc(podEp(POD.i));podUI()}}).catch(()=>{})})();
 
 /* ---------- 經紀人語音課程：40 堂考點對談（逐句稿、課後題）。音檔在 podcast-audio-1～3 分支 ---------- */
 // jsDelivr 每個 commit 上限 50 MB，所以分三個分支（podcast-audio-1～3），網址固定指向各分支的 commit
