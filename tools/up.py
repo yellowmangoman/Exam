@@ -20,7 +20,7 @@ if bad:
 F='explain/claude.json';S=json.load(open(F))
 new=[it['id'] for it in items if it['id'] not in S['t']]
 for it in items: S['t'][it['id']]=it['text']
-k=lambda i:tuple((-int(a) if n==0 else int(a)) for n,a in enumerate(i.split('-')))
+k=lambda i:(i[0]=='d',)+tuple((-int(a) if n==0 else int(a)) for n,a in enumerate(i.lstrip('d').split('-')))
 S['t']={i:S['t'][i] for i in sorted(S['t'],key=k)}
 open(F,'w').write(json.dumps(S,ensure_ascii=False,separators=(',',':')))
 print(f"已併入 {len(items)} 題（新增 {len(new)}），共 {len(S['t'])} 題")
