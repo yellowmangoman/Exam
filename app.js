@@ -69,7 +69,10 @@ function route(){
   if(location.hash.startsWith("#q")&&cur){if(!cur.resultView)showQuiz();return}
   if(location.hash.startsWith("#q")&&!cur){history.replaceState(null,"",location.pathname)}
   stopTimer();
-  $("#quiz").classList.add("hide");$("#tabbar").classList.remove("hide");
+  $("#quiz").classList.add("hide");
+  const vo=location.hash==="#v";
+  $("#voice").classList.toggle("hide",!vo);$("#tabbar").classList.toggle("hide",vo);
+  if(vo){cur=null;["home","stats","me"].forEach(t=>$("#"+t).classList.add("hide"));Voice.show();window.scrollTo(0,0);return}
   ["home","stats","me"].forEach(t=>$("#"+t).classList.toggle("hide",t!==tab));
   document.querySelectorAll("#tabbar button").forEach(b=>b.classList.toggle("on",b.dataset.tab===tab));
   ({home:renderHome,stats:renderStats,me:renderMe})[tab]();
@@ -97,6 +100,8 @@ function renderHome(){
     <button class="pill" id="swSubj">切換</button></div>
   <button class="cont" id="goSeq"><div class="ico">${IC.play}</div><div><h3>${S.pos[key]?"繼續答題":"開始答題"}</h3><p>第 ${p+1} 題・共 ${fmt(qs.length)} 題</p></div><div class="bar"><i style="width:${qs.length?((p+1)/qs.length*100).toFixed(1):0}%"></i></div></button>
   <button class="mock" id="goMock"><div class="ico">${IC.clock}</div><div><h3>模擬測驗</h3><p>${si<0?"4 科各 25 題":"25 題"}・${si<0?"120":"30"} 分鐘・60 分及格</p></div>${IC.chev}</button>
+  <div class="sec">語音課程</div>
+  <div class="card list"><button class="row" id="goVoice"><div class="ico c-teal">${PODIC.head}</div><div><h4>40 堂考點對談</h4><p>${Voice.playing()?"播放中，點這裡回到播放器":Voice.done()?`已聽完 ${Voice.done()} 堂，繼續聽`:"每堂約 6 分鐘，附逐句稿與課後題"}</p></div>${IC.chev}</button></div>
   ${TAG?(()=>{const cs=catStats(si),top=cs.slice(0,si<0?5:4),mx=cs.length?cs[0].n:1;return `<div class="sec" style="display:flex;justify-content:space-between"><span>高頻考點</span><span style="font-weight:500">依歷年出題數排序</span></div>
   <div class="card topics">${top.map((t,i)=>`<button class="tp" data-k="${t.s}-${t.c}"><span class="rk rk${i}">${i+1}</span><div class="tpm"><div class="tph"><b>${esc(t.name)}</b><span>${t.n} 題</span></div><div class="tpb"><i style="width:${t.n/mx*100}%"></i></div><small>${si<0?SHORT[t.s]+"・":""}占 ${Math.round(t.share*100)}%・${t.yrs} 個年度都考過・近 5 年 ${t.recent} 題${t.done?`・答對 ${Math.round(t.ok/t.done*100)}%`:""}</small></div></button>`).join("")}
   <div class="tpf"><button class="btn" id="goTopics">全部考點統計</button><button class="btn pri" id="goTop3">前三大考點集中練習</button></div></div>`})():""}
@@ -122,6 +127,7 @@ function renderHome(){
     $("#goTopics").onclick=()=>topicSheet(si);
     $("#goTop3").onclick=()=>{const t3=si<0?[0,1,2,3].flatMap(s=>cs.filter(x=>x.s===s).slice(0,3)):cs.slice(0,3);start({key:"top3-"+si,title:"前三大考點",ids:shuffle(t3.flatMap(x=>x.ids)),fresh:true})};}
   $("#goSeq").onclick=()=>start({key,title:title+"・依序練習",ids:qs.map(qid),pos:p});
+  $("#goVoice").onclick=()=>{location.hash="#v"};
   $("#goMock").onclick=startMock;
   $("#goYear").onclick=pickYear;
   $("#goRand").onclick=()=>{const ids=shuffle(qs.map(qid)).slice(0,50);start({key:"rand",title:"隨機練習",ids,pos:0,fresh:true})};
@@ -212,7 +218,7 @@ function startMock(){
 }
 function sess(){return S.sess[cur.key]||(S.sess[cur.key]={})}
 function showQuiz(){
-  ["home","stats","me"].forEach(t=>$("#"+t).classList.add("hide"));
+  ["home","stats","me","voice"].forEach(t=>$("#"+t).classList.add("hide"));
   $("#tabbar").classList.add("hide");$("#quiz").classList.remove("hide");
   renderQ();window.scrollTo(0,0);if(cur.exam)runTimer();
 }
@@ -472,10 +478,10 @@ function renderMe(){
   $("#s_auto").onclick=()=>{S.autoNext=!S.autoNext;save();renderMe()};
   $("#s_rec").onclick=()=>{S.recite=!S.recite;save();renderMe()};
   $("#s_fs").onclick=()=>{const L=[17,20,23,26];S.fs=L[(L.indexOf(S.fs)+1)%4]||20;applyFs();save();renderMe()};
-  $("#s_exp").onclick=()=>{const t=JSON.stringify(S);(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast("備份碼已複製，請貼到備忘錄保存"),()=>sheet(`<h3>備份碼</h3><div class="about" style="margin-bottom:10px">請全選後複製保存：</div><textarea readonly>${esc(t)}</textarea>`))};
-  $("#s_imp").onclick=()=>sheet(`<h3>貼上備份碼</h3><textarea id="bk" placeholder="把之前複製的備份碼貼在這裡"></textarea><div class="btns"><button class="btn" id="b1">取消</button><button class="btn pri" id="b2">還原</button></div>`,(el,close)=>{el.querySelector("#b1").onclick=close;el.querySelector("#b2").onclick=()=>{try{const d=JSON.parse(el.querySelector("#bk").value);if(d.v!==1)throw 0;S=fill(d);save();applyFs();close();renderMe();toast("已還原學習紀錄")}catch(e){toast("備份碼格式不正確")}}});
+  $("#s_exp").onclick=()=>{const t=JSON.stringify(Object.assign({},S,{voice:Voice.data()}));(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast("備份碼已複製，請貼到備忘錄保存"),()=>sheet(`<h3>備份碼</h3><div class="about" style="margin-bottom:10px">請全選後複製保存：</div><textarea readonly>${esc(t)}</textarea>`))};
+  $("#s_imp").onclick=()=>sheet(`<h3>貼上備份碼</h3><textarea id="bk" placeholder="把之前複製的備份碼貼在這裡"></textarea><div class="btns"><button class="btn" id="b1">取消</button><button class="btn pri" id="b2">還原</button></div>`,(el,close)=>{el.querySelector("#b1").onclick=close;el.querySelector("#b2").onclick=()=>{try{const d=JSON.parse(el.querySelector("#bk").value);if(d.v!==1)throw 0;const vd=d.voice;delete d.voice;S=fill(d);if(vd)Voice.set(vd);save();applyFs();close();renderMe();toast("已還原學習紀錄")}catch(e){toast("備份碼格式不正確")}}});
   $("#s_wclr").onclick=()=>confirmSheet("清空所有錯題？","錯題複習清單會變成空的，答題紀錄保留。",()=>{S.wrong={};save();renderMe()});
-  $("#s_rst").onclick=()=>confirmSheet("重設全部進度？","答題紀錄、錯題、書籤、筆記與測驗紀錄都會刪除，無法復原。建議先備份。",()=>{S=fill({v:1});save();applyFs();renderMe();toast("已重設")});
+  $("#s_rst").onclick=()=>confirmSheet("重設全部進度？","答題紀錄、錯題、書籤、筆記、測驗紀錄與課程進度都會刪除，無法復原。建議先備份。",()=>{S=fill({v:1});Voice.set(null);save();applyFs();renderMe();toast("已重設")});
 }
 function confirmSheet(t,d,fn){sheet(`<h3>${t}</h3><div class="about">${d}</div><div class="btns"><button class="btn" id="c1">取消</button><button class="btn" id="c2" style="background:var(--bad);color:#fff">確定</button></div>`,(el,close)=>{el.querySelector("#c1").onclick=close;el.querySelector("#c2").onclick=()=>{close();fn()}})}
 
@@ -711,18 +717,19 @@ function podAudio(){
   if(POD.a)return POD.a;
   const a=POD.a=new Audio();a.preload="auto";
   a.addEventListener("timeupdate",()=>{podUI();const now=Date.now();if(now-POD.lastSave>4000){POD.lastSave=now;podRemember()}});
-  a.addEventListener("play",()=>{podUI();podHomeRefresh();if(navigator.mediaSession)navigator.mediaSession.playbackState="playing"});
+  a.addEventListener("play",()=>{Voice.pause();media();podUI();podHomeRefresh();if(navigator.mediaSession)navigator.mediaSession.playbackState="playing"});
   a.addEventListener("pause",()=>{podRemember();podUI();podHomeRefresh();if(navigator.mediaSession)navigator.mediaSession.playbackState="paused"});
   a.addEventListener("loadedmetadata",()=>{const e=podEp(POD.i),p=podSt().t[e.f]||0;if(p>3&&p<a.duration-5)a.currentTime=p;a.playbackRate=podSt().rate||1;podUI()});
   a.addEventListener("ended",()=>{const st=podSt(),e=podEp(POD.i);st.done[e.f]=1;st.t[e.f]=0;podSave();
     if(POD.i+1<POD.d.eps.length){st.t[podEp(POD.i+1).f]=st.done[podEp(POD.i+1).f]?0:(st.t[podEp(POD.i+1).f]||0);podPlay(POD.i+1)}
     else{st.i=0;st.on=false;podSave();podUI();podHomeRefresh();toast("全部集數都播完了")}});
   a.addEventListener("error",()=>{if(POD.i>=0)toast("音檔載入失敗，請檢查網路")});
-  if(navigator.mediaSession){const ms=navigator.mediaSession,h=(k,f)=>{try{ms.setActionHandler(k,f)}catch(e){}};
+  const media=()=>{if(!navigator.mediaSession)return;const ms=navigator.mediaSession,h=(k,f)=>{try{ms.setActionHandler(k,f)}catch(e){}};
     h("play",()=>a.play());h("pause",()=>a.pause());
     h("seekbackward",()=>podSeek(-15));h("seekforward",()=>podSeek(15));
     h("previoustrack",()=>podPrev());h("nexttrack",()=>podNext());
-    h("seekto",d=>{if(d&&d.seekTime!=null)a.currentTime=d.seekTime});}
+    h("seekto",d=>{if(d&&d.seekTime!=null)a.currentTime=d.seekTime});
+    const e=podEp(POD.i);if(e&&window.MediaMetadata)ms.metadata=podMeta(e)};
   return a;
 }
 function podRemember(){if(!POD.a||POD.i<0)return;const st=podSt(),e=podEp(POD.i),t=POD.a.currentTime||0;st.i=POD.i;st.t[e.f]=(POD.a.duration&&t>POD.a.duration-8)?0:t;if(POD.a.duration&&t>POD.a.duration-8)st.done[e.f]=1;podSave()}
@@ -731,12 +738,13 @@ function podPlay(i){
     const a=podAudio(),e=podEp(i);if(!e)return;
     if(POD.i!==i||!a.src){POD.i=i;a.src=POD.d.base+e.f}
     const st=podSt();st.i=i;st.on=true;podSave();
-    if(navigator.mediaSession&&window.MediaMetadata)navigator.mediaSession.metadata=new MediaMetadata({title:`第${e.n}集 ${e.t}`,artist:"國考考古通・地政士",album:POD.d.subjects[e.s]+" Podcast",artwork:[{src:"/apple-touch-icon.png",sizes:"180x180",type:"image/png"},{src:"/icon-192.png",sizes:"192x192",type:"image/png"}]});
+    if(navigator.mediaSession&&window.MediaMetadata)navigator.mediaSession.metadata=podMeta(e);
     a.playbackRate=st.rate||1;
     const p=a.play();p&&p.catch(()=>toast("點一下播放鍵開始播放"));
     podUI(true);podHomeRefresh();
   },()=>toast("Podcast 清單載入失敗，請檢查網路"));
 }
+function podMeta(e){return new MediaMetadata({title:`第${e.n}集 ${e.t}`,artist:"國考考古通・地政士",album:POD.d.subjects[e.s]+" Podcast",artwork:[{src:"/apple-touch-icon.png",sizes:"180x180",type:"image/png"},{src:"/icon-192.png",sizes:"192x192",type:"image/png"}]})}
 function podSeek(d){const a=POD.a;if(!a)return;a.currentTime=Math.max(0,Math.min((a.duration||1e9)-1,a.currentTime+d));podRemember()}
 function podNext(){if(POD.i<0)return;if(POD.i+1<POD.d.eps.length){podRemember();podPlay(POD.i+1)}else toast("已經是最後一集")}
 function podPrev(){if(POD.i<0)return;if(POD.a&&POD.a.currentTime>8){POD.a.currentTime=0;return}if(POD.i>0){podRemember();podSt().t[podEp(POD.i-1).f]=0;podPlay(POD.i-1)}else POD.a.currentTime=0}
@@ -783,12 +791,109 @@ body.podon .view{padding-bottom:calc(250px + var(--safe-b))}`;document.head.appe
 /* 重新開啟 App：保留上次這一集與位置，顯示迷你播放列（不自動播放） */
 (()=>{const st=podSt();if(st.on)podLoad().then(()=>{if(POD.i<0){POD.i=Math.min(st.i||0,POD.d.eps.length-1);const a=podAudio();a.preload="metadata";a.src=POD.d.base+podEp(POD.i).f;podUI()}}).catch(()=>{})})();
 
+/* ---------- 經紀人語音課程：40 堂考點對談（逐句稿、課後題）。音檔在 podcast-audio-1～3 分支 ---------- */
+// jsDelivr 每個 commit 上限 50 MB，所以分三個分支（podcast-audio-1～3），網址固定指向各分支的 commit
+const VREF=["87d9bb2b54079e8b39e98003190c03a953f47079", "d51ab3f181cd0941111a06723407bd6eded619b9", "01d33a724b91ac20c1f64e9507a60e0393d9901f"];
+const vsrc=k=>{const n=(k[0]==="B"?22:0)+ +k.slice(1);return `https://cdn.jsdelivr.net/gh/yellowmangoman/exam@${VREF[n<=14?0:n<=27?1:2]}/${k}.mp3`};
+$("#tabbar").insertAdjacentHTML("beforebegin",`<!-- 語音課程 -->
+<section id="voice" class="hide">
+  <div class="vp"><div class="in">
+    <div class="vh"><button id="v-back" aria-label="返回">‹</button>語音課程</div>
+    <div class="vt" id="v-t">載入中…</div>
+    <input id="v-sk" type="range" min="0" max="100" value="0" step="1" aria-label="播放位置">
+    <div class="vtm"><span id="v-a">0:00</span><span id="v-b">0:00</span></div>
+    <div class="vc"><button id="v-pv">上一堂</button><button id="v-bk" aria-label="倒退 15 秒">−15</button><button id="v-pl" aria-label="播放"></button><button id="v-fw" aria-label="快轉 15 秒">+15</button><button id="v-nx">下一堂</button><button id="v-sp" aria-label="播放速度">1 倍</button></div>
+    <div id="v-msg" role="status"></div>
+  </div></div>
+  <div class="vtabs" id="v-tb" role="tablist" aria-label="內容"><button role="tab" data-v="ls">課程</button><button role="tab" data-v="tx">逐句稿</button><button role="tab" data-v="qs">課後題</button></div>
+  <div class="vbody">
+    <div id="v-p-ls"><div class="vfl" id="v-fl" role="group" aria-label="科目"></div><p class="vn" id="v-sm"></p><div class="card list" id="v-ls"></div>
+      <p class="vn">講稿由 AI 依歷屆試題與 2026 年 12 月的現行法條編寫，語音由電腦合成，個別字可能唸錯，以逐句稿為準。僅供備考參考，法規以全國法規資料庫為準。</p></div>
+    <div id="v-p-tx" class="hide"><p class="vn">點任一句，從那裡開始播。</p><div id="v-tx"></div></div>
+    <div id="v-p-qs" class="hide"><div id="v-qs"></div></div>
+  </div>
+  <audio id="v-au" preload="metadata"></audio>
+</section>`);
+const VKEY="rea_voice";
+const Voice=(()=>{
+  const g=i=>document.getElementById("v-"+i),au=g("au");
+  const PLAY=IC.play,PAUSE='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>';
+  const f=s=>{s=Math.max(0,s|0);return (s/60|0)+":"+String(s%60).padStart(2,"0")};
+  const init=()=>{let o={};try{o=JSON.parse(localStorage.getItem(VKEY))||{}}catch(e){}return Object.assign({i:0,t:{},d:{},r:1,s:""},o)};
+  let V=init(),E=null,busy=null,i=0,want=0,ln=-1,blob=null,drag=false,last=0;
+  const keep=()=>{try{localStorage.setItem(VKEY,JSON.stringify(V))}catch(e){}};
+  const e=()=>E[i],say=m=>g("msg").textContent=m||"";
+  const inS=x=>!V.s||x.s===V.s,nxt=(k,d)=>{for(k+=d;E[k]&&!inS(E[k]);k+=d);return E[k]?k:-1};
+  g("back").innerHTML=IC.back;g("pl").innerHTML=PLAY;
+  function tabTo(v){for(const b of g("tb").children){const on=b.dataset.v===v;b.setAttribute("aria-selected",on);g("p-"+b.dataset.v).classList.toggle("hide",!on)}}
+  function list(){
+    const SJ=[...new Set(E.map(x=>x.s))];if(!SJ.includes(V.s))V.s="";
+    g("fl").innerHTML=["",...SJ].map(s=>`<button aria-pressed="${s===V.s}" data-s="${s}">${s||"全部"}</button>`).join("");
+    const L=E.filter(inS),m=Math.round(L.reduce((a,x)=>a+x.d,0)/60);
+    g("sm").textContent=`共 ${L.length} 堂，約 ${m>=60?(m/60|0)+" 小時 ":""}${m%60} 分鐘，已聽完 ${L.filter(x=>V.d[x.k]).length} 堂。播完會接著播${V.s?"同科目的":""}下一堂。`;
+    g("ls").innerHTML=E.map((x,k)=>!inS(x)?"":`<button class="row vep ${k===i?"on":""}" data-k="${k}"><div class="ico c-blue">${x.k}</div><div><h4>${esc(x.t)}</h4><p>第 ${x.w} 週・${x.s}・${Math.round(x.d/60)} 分鐘</p></div><span class="r">${V.d[x.k]?"已聽完":V.t[x.k]>5?"聽到 "+f(V.t[x.k]):""}</span></button>`).join("");
+  }
+  function pos(t){if(!drag)g("sk").value=t;g("a").textContent=f(t);let n=-1;for(let k=0;k<e().l.length;k++)if(e().l[k][2]<=t+.05)n=k;if(n!==ln){const T=g("tx").children;T[ln]&&T[ln].classList.remove("on");T[n]&&T[n].classList.add("on");ln=n}}
+  function load(k,play,first){
+    if(!first&&au.currentTime)V.t[e().k]=au.currentTime;
+    i=k;V.i=k;ln=-1;if(blob){URL.revokeObjectURL(blob);blob=null}
+    const x=e();g("t").textContent=x.k+"　"+x.t;g("b").textContent=f(x.d);g("sk").max=Math.floor(x.d);
+    want=V.t[x.k]||0;if(want>x.d-5)want=0;
+    g("tx").innerHTML=x.l.map((l,n)=>`<button class="${l[0]==="陳"?"c":""}" data-n="${n}"><b>${l[0]==="陳"?"陳老師":"小安"}</b><span>${esc(l[1])}</span></button>`).join("");
+    g("qs").innerHTML=`<button class="btn pri" id="v-go" style="width:100%;margin-bottom:14px">開始練習這 ${x.q.length} 題</button>`+x.q.map(id=>{const q=BYID[id];return `<div class="card vq"><small class="vn">${q[0]} 年・${SHORT[q[1]]}・第 ${q[2]} 題</small><p>${esc(q[3])}</p></div>`}).join("");
+    g("go").onclick=()=>{au.pause();start({key:"les-"+x.k,title:x.k+" 課後題",ids:x.q})};
+    au.src=vsrc(x.k);au.playbackRate=au.defaultPlaybackRate=V.r;list();pos(want);keep();
+        if(play)play_();
+  }
+  function play_(){au.play().then(()=>say("")).catch(()=>say("音檔還沒載入，請再按一次播放。"))}
+  async function seek(t,play){
+    t=Math.max(0,Math.min(e().d-1,t));want=0;pos(t);
+    if(!au.readyState){want=t;if(play)play_();return}
+    const r=au.seekable,end=r.length?r.end(r.length-1):0;
+    if(end>1&&end>=t-1){au.currentTime=t;if(play)play_();return}
+    const k=i;say("載入音檔中…");
+    try{const b=await (await fetch(vsrc(e().k))).blob();if(k!==i)return;blob=URL.createObjectURL(b);want=t;au.src=blob;au.playbackRate=V.r;say("");if(play)play_()}catch(x){say("音檔載入失敗，請檢查網路。")}
+  }
+  const by=d=>E&&seek((want||au.currentTime)+d,!au.paused),st=d=>{if(!E)return;const k=nxt(i,d);if(k>=0)load(k,!au.paused)};
+  au.onloadedmetadata=()=>{if(want){const t=want;want=0;seek(t,!au.paused)}};
+  au.ontimeupdate=()=>{if(want||!E)return;pos(au.currentTime);if(Math.abs(au.currentTime-last)>4){last=au.currentTime;V.t[e().k]=last;keep()}};
+  au.onplay=()=>{if(POD.a&&!POD.a.paused)POD.a.pause();
+    if(navigator.mediaSession&&window.MediaMetadata){const x=e();navigator.mediaSession.metadata=new MediaMetadata({title:x.k+" "+x.t,artist:"國考考古通・經紀人語音課程",artwork:[{src:"/icon-192.png",sizes:"192x192",type:"image/png"}]});
+      for(const [a,h] of [["play",play_],["pause",()=>au.pause()],["previoustrack",()=>st(-1)],["nexttrack",()=>st(1)],["seekbackward",()=>by(-15)],["seekforward",()=>by(15)],["seekto",d=>{if(d&&d.seekTime!=null)seek(d.seekTime)}]])try{navigator.mediaSession.setActionHandler(a,h)}catch(x){}}
+    g("pl").innerHTML=PAUSE;g("pl").setAttribute("aria-label","暫停")};
+  au.onpause=()=>{g("pl").innerHTML=PLAY;g("pl").setAttribute("aria-label","播放");if(E&&au.currentTime){V.t[e().k]=au.currentTime;keep()}};
+  au.onerror=()=>{if(E)say("音檔載入失敗，請檢查網路後重試。")};
+  au.onended=()=>{V.d[e().k]=1;au.currentTime=0;V.t[e().k]=0;keep();const n=nxt(i,1);if(n>=0)load(n,true);else list()};
+  g("pl").onclick=()=>{if(E)au.paused?play_():au.pause()};
+  g("bk").onclick=()=>by(-15);g("fw").onclick=()=>by(15);g("pv").onclick=()=>st(-1);g("nx").onclick=()=>st(1);
+  g("sk").oninput=()=>{drag=true;g("a").textContent=f(+g("sk").value)};g("sk").onchange=()=>{drag=false;if(E)seek(+g("sk").value,!au.paused)};
+  const R=[1,1.25,1.5,1.75,2,.8],rs=()=>g("sp").textContent=V.r+" 倍";rs();
+  g("sp").onclick=()=>{V.r=R[(R.indexOf(V.r)+1)%R.length];au.playbackRate=au.defaultPlaybackRate=V.r;rs();keep()};
+  g("tb").onclick=v=>{const b=v.target.closest("[data-v]");if(b){tabTo(b.dataset.v);window.scrollTo(0,0)}};
+  g("fl").onclick=v=>{const b=v.target.closest("[data-s]");if(b){V.s=b.dataset.s;keep();list()}};
+  g("ls").onclick=v=>{const b=v.target.closest("[data-k]");if(b)+b.dataset.k===i?play_():load(+b.dataset.k,true)};
+  g("tx").onclick=v=>{const b=v.target.closest("[data-n]");if(b)seek(e().l[+b.dataset.n][2],true)};
+  g("back").onclick=()=>{tab="home";location.hash=""};
+  tabTo("ls");
+  return{
+    show(){
+      if(E){list();return}
+      if(busy)return;
+      busy=fetch(ME+"voice/lessons.json").then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{
+        E=d;load(Math.min(V.i,E.length-1),false,true);
+      }).catch(()=>{busy=null;E=null;g("t").textContent="課程載入失敗，請檢查網路後再打開一次。"});
+    },
+    pause:()=>au.pause(),data:()=>V,done:()=>Object.keys(V.d).length,playing:()=>!au.paused,
+    set(o){au.pause();E=null;busy=null;localStorage.removeItem(VKEY);if(o)localStorage.setItem(VKEY,JSON.stringify(o));V=init();rs()}
+  };
+})();
+
 /* ---------- 自動更新：發現正式站換了新版 app.js 就重新載入 ---------- */
 (function(){
   const me=(document.currentScript&&document.currentScript.src||"").match(/exam@([0-9a-f]{7,40})\//);
   if(!me||location.protocol!=="https:")return;
   let busy=false,last=Date.now(),bar=null;
-  const inQuiz=()=>(cur&&!$("#quiz").classList.contains("hide"))||(POD.a&&!POD.a.paused);
+  const inQuiz=()=>(cur&&!$("#quiz").classList.contains("hide"))||(POD.a&&!POD.a.paused)||Voice.playing();
   function showBar(){
     if(bar)return;bar=document.createElement("button");bar.textContent="有新版本，點這裡更新";
     bar.style.cssText="position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));z-index:9999;border:0;border-radius:999px;padding:10px 18px;background:#1d4fb8;color:#fff;font-size:15px;font-weight:700;box-shadow:0 6px 20px rgba(0,0,0,.25)";

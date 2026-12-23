@@ -6,3 +6,4 @@
 
 - `questions.json`：`{subjects, pdf, q:[[年, 科目序, 題號, 題幹, [選項1-4], 答案, 圖片]]}`；答案 `*` 表示一律給分。
 - `img/`：含公式或數字圖片的題目原卷截圖。
+- `voice/lessons.json`：經紀人 40 堂語音課程（代碼、標題、科目、週次、秒數、逐句稿與時間、課後題題號）。音檔在 `podcast-audio-1`～`3` 分支（每份小於 50 MB，jsDelivr 上限），`app.js` 的 `VREF` 固定指向各分支的 commit。
