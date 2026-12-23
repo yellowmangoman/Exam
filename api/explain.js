@@ -1,13 +1,23 @@
 // GET /api/explain?id=115-0-17  → { text, model, shared }（不動產經紀人測驗題）
 // GET /api/explain?id=d115-0-1   → 地政士申論題參考擬答
 // 題庫從 jsDelivr（GitHub yellowmangoman/exam）讀取。
-// 解析結果永久存在 Vercel Blob（explain/<id>.json），所有使用者共用：同一題只問 Gemini 一次。
+// 預先寫好的解析放在 repo 的 explain/claude.json（jsDelivr 提供，不吃 Vercel 額度），優先使用。
+// 其餘（Gemini 產生的）存在 Vercel Blob（explain/<id>.json），所有使用者共用：同一題只問 Gemini 一次。
 // 加 &r=任意值（App 的「重新解析」）才會重新問 Gemini，並覆蓋共用的那份。
 const { get, put } = require("@vercel/blob");
 const DATA = process.env.DATA_URL || "https://cdn.jsdelivr.net/gh/yellowmangoman/exam@b1271091be8814447c020d23dc3e0b0b30891ebe/questions.json";
 const MODELS = ["gemini-3.5-flash", "gemini-flash-latest", "gemini-3.5-flash-lite", "gemini-flash-lite-latest"];
 const DS_DATA = process.env.DS_URL || "https://cdn.jsdelivr.net/gh/yellowmangoman/exam@ac1063c6a530a8ac1db1bdf9f60f10ab19b51b16/ds/questions.json";
-let DB = null, DS = null;
+const STATIC = process.env.STATIC_URL || "https://cdn.jsdelivr.net/gh/yellowmangoman/exam@b116467e6b61f9e5b9485af63d59613ccfdb89a8/explain/claude.json";
+let DB = null, DS = null, ST = null;
+async function loadStatic() {
+  if (ST) return ST;
+  try {
+    const r = await fetch(STATIC);
+    if (r.ok) { const d = await r.json(); ST = { model: d.model, t: d.t || {} }; }
+  } catch (e) { console.error("靜態解析讀取失敗", e.message); }
+  return ST || { t: {} };
+}
 async function loadDS() {
   if (DS) return DS;
   const r = await fetch(DS_DATA);
@@ -65,6 +75,8 @@ async function ask(prompt, image, maxTokens = 4096) {
 }
 const hasBlob = () => !!process.env.BLOB_READ_WRITE_TOKEN;
 async function loadSaved(id) {
+  const st = await loadStatic();
+  if (st.t[id]) return { text: st.t[id], model: st.model };
   if (!hasBlob()) return null;
   try {
     const r = await get(`explain/${id}.json`, { access: "public" });

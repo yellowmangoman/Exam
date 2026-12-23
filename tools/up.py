@@ -1,10 +1,12 @@
-# 用法：python3 up.py batch.json   batch.json = [{"id":..,"text":..}, ...]
-import json,sys,urllib.request
+# 用法：python3 tools/up.py batch.json   batch.json = [{"id":..,"text":..}, ...]
+# 檢查格式後併入 explain/claude.json（repo 靜態檔，jsDelivr 提供）。之後 commit、push，
+# 再把 api/explain.js 與 api/saved.js 的 STATIC 網址換成新 commit 並部署（或設 Vercel 環境變數 STATIC_URL）。
+import json,sys
 d=json.load(open('questions.json'));Q={f"{q[0]}-{q[1]}-{q[2]}":q for q in d['q']}
-items=json.load(open(sys.argv[1]));key=__import__('os').environ['ADMIN_KEY']
+items=json.load(open(sys.argv[1]))
 bad=[]
 for it in items:
-  q=Q.get(it['id']);t=it['text'].strip();it['text']=t;it['model']='claude-opus-5-5'
+  q=Q.get(it['id']);t=it['text'].strip();it['text']=t
   if not q: bad.append((it['id'],'無此題'));continue
   a=q[5];first=t.split('\n')[0]
   ok=('一律給分' in first) if a=='*' else (all(f'({c})' in first for c in a) and all(f'({c})' not in first for c in 'ABCD' if c not in a))
@@ -15,8 +17,10 @@ for it in items:
 if bad:
   for b in bad: print('✗',*b)
   sys.exit(1)
-req=urllib.request.Request("https://realestate-exam.vercel.app/api/upload",data=json.dumps({"items":items},ensure_ascii=False).encode(),headers={"Content-Type":"application/json","x-admin-key":key},method="POST")
-r=json.load(urllib.request.urlopen(req,timeout=120))['results']
-okids=[x['id'] for x in r if x['ok']]
-open('tools/uploaded.txt','a').write(''.join(i+'\n' for i in okids))
-print(f"上傳成功 {len(okids)}/{len(items)}");[print('✗',x) for x in r if not x['ok']]
+F='explain/claude.json';S=json.load(open(F))
+new=[it['id'] for it in items if it['id'] not in S['t']]
+for it in items: S['t'][it['id']]=it['text']
+k=lambda i:tuple((-int(a) if n==0 else int(a)) for n,a in enumerate(i.split('-')))
+S['t']={i:S['t'][i] for i in sorted(S['t'],key=k)}
+open(F,'w').write(json.dumps(S,ensure_ascii=False,separators=(',',':')))
+print(f"已併入 {len(items)} 題（新增 {len(new)}），共 {len(S['t'])} 題")
