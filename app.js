@@ -1,6 +1,6 @@
 "use strict";
 // 解析內容改版時把 AIVER 換新，清掉使用者瀏覽器裡的舊解析快取（不影響進度、筆記、作答）
-const AIVER="20261224b";
+const AIVER="20261226a";
 try{if(localStorage.getItem("rea_aiver")!==AIVER){localStorage.removeItem("rea_ai");localStorage.removeItem("rea_dsai");localStorage.setItem("rea_aiver",AIVER)}}catch(e){}
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -936,7 +936,7 @@ const Notes=(()=>{
       <div class="card nin"><b>這科怎麼讀</b><p>${inl(X.i)}</p></div>
       <p class="hint">${X.c.length} 章，已讀 ${X.c.filter(c=>R[c.k]).length} 章</p>
       <div class="card list">${X.c.map((c,i)=>`<button class="row" data-k="${c.k}"><div class="nno ${R[c.k]?"ok":""}">${R[c.k]?IC.check:i+1}</div><div style="min-width:0"><h4>${esc(c.t)}</h4><p>約 ${Math.max(2,Math.round(c.b.length/320))} 分鐘${R[c.k]?"・已讀":""}</p></div>${IC.chev}</button>`).join("")}</div>
-      <p class="hint">講義由 AI 依歷屆試題與 2026 年 12 月的現行法條編寫，僅供備考參考，法規以全國法規資料庫為準。</p></div>`;
+      <p class="hint">講義由 AI 依歷屆試題與 2026 年 12 月 26 日查得的現行法條編寫，僅供備考參考，法規以全國法規資料庫為準。</p></div>`;
     bindTop(()=>{tab="home";location.hash=""});
     box.querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>{S.ns=S.ns||{};S.ns[e]=+b.dataset.s;save();toc();window.scrollTo(0,0)});
     box.querySelectorAll("[data-k]").forEach(b=>b.onclick=()=>{location.hash="#n-"+b.dataset.k});
