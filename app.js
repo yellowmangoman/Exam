@@ -1,6 +1,6 @@
 "use strict";
 // 解析內容改版時把 AIVER 換新，清掉使用者瀏覽器裡的舊解析快取（不影響進度、筆記、作答）
-const AIVER="20261226c";
+const AIVER="20261226d";
 try{if(localStorage.getItem("rea_aiver")!==AIVER){localStorage.removeItem("rea_ai");localStorage.removeItem("rea_dsai");localStorage.setItem("rea_aiver",AIVER)}}catch(e){}
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -366,7 +366,7 @@ function aiView(id,redraw){
   sheet(`<div class="qmeta" style="margin-bottom:10px"><span class="chip">單選</span><span style="font-size:15px">${q[0]} 年・${SHORT[q[1]]}・第 ${q[2]} 題</span></div>
   ${q[6]?`<img src="${BASE+q[6]}" alt="原卷題目截圖" style="width:100%;border:1px solid var(--line);border-radius:12px;margin-bottom:10px">`:`<p style="font-size:18px;line-height:1.6;margin:0 0 10px;font-weight:500">${esc(q[3])}</p>`}
   <div style="font-size:16px;line-height:1.6;margin-bottom:12px">${q[4].map((o,i)=>`<div style="padding:4px 0;${isRight(q,i)&&q[5]!=="*"?"color:var(--ok);font-weight:700":""}">${i+1}. ${o?esc(o):"（見原卷圖）"}${isRight(q,i)&&q[5]!=="*"?" ✓":""}</div>`).join("")}</div>
-  <div id="avOut" class="explain" style="margin-top:0">${txt?md(txt):"解析載入中…"}</div>
+  ${Chg.now(id,1)}<div id="avOut" class="explain" style="margin-top:0">${txt?md(txt):"解析載入中…"}</div>
   <div class="btns"><button class="btn" id="avDel">刪除這筆紀錄</button><button class="btn pri" id="avGo">練習這題</button></div>`,(el,close)=>{
     if(!txt)fetch("/api/explain?id="+id).then(r=>r.json()).then(d=>{if(d.text){const c2=aiCache();c2[id]=d.text;try{localStorage.setItem("rea_ai",JSON.stringify(c2))}catch(e){}el.querySelector("#avOut").innerHTML=md(d.text);markSaved(id)}else throw 0}).catch(()=>{el.querySelector("#avOut").textContent="解析載入失敗，請稍後再試。"});
     el.querySelector("#avDel").onclick=()=>{delete S.ai[id];S.aiArc&&delete S.aiArc[id];save();close();redraw&&redraw();renderHome()};
@@ -378,7 +378,7 @@ function aiSheet(q,pick){
   const id=qid(q);
   const txt=`請用繁體中文（台灣用語）解析這題不動產經紀人普考考古題（${q[0]} 年 ${SUBJ[q[1]]} 第 ${q[2]} 題），說明正確答案的理由、引用相關法條，並逐一說明其他選項。\n\n${q[3]}\n${q[4].map((o,i)=>`(${"ABCD"[i]}) ${o}`).join("\n")}\n\n考選部公布答案：${q[5]==="*"?"本題一律給分":q[5].split("").join(" 或 ")}`;
   const u="https://claude.ai/new?q="+encodeURIComponent(txt);
-  sheet(`<h3>✨ Gemini 解題</h3>${pick==null&&!S.recite?`<div class="about" style="margin-bottom:10px">提醒：解析會直接公布答案，建議先作答。</div>`:""}<div id="aiOut" class="explain" style="margin-top:0;min-height:120px"></div><div class="about" style="font-size:13px;margin-top:8px">AI 解析僅供參考，法條以全國法規資料庫為準。</div><div class="btns"><button class="btn" id="aiRe">重新解析</button><a class="btn" href="${u}" target="_blank" rel="noopener">改問 Claude</a></div>`,(el,close)=>{
+  sheet(`<h3>✨ Gemini 解題</h3>${pick==null&&!S.recite?`<div class="about" style="margin-bottom:10px">提醒：解析會直接公布答案，建議先作答。</div>`:""}${Chg.now(id,1)}<div id="aiOut" class="explain" style="margin-top:0;min-height:120px"></div><div class="about" style="font-size:13px;margin-top:8px">AI 解析僅供參考，法條以全國法規資料庫為準。</div><div class="btns"><button class="btn" id="aiRe">重新解析</button><a class="btn" href="${u}" target="_blank" rel="noopener">改問 Claude</a></div>`,(el,close)=>{
     const out=el.querySelector("#aiOut");
     let shown=false;
     const run=async(force)=>{
@@ -622,7 +622,7 @@ function dsCache(){try{return JSON.parse(localStorage.getItem("rea_dsai")||"{}")
 function dsAiSheet(q){
   const id=dsid(q),mine=(S.dsAns||{})[id];
   const u="https://claude.ai/new?q="+encodeURIComponent(`請用繁體中文（台灣用語）為這題台灣地政士普考申論題寫一份參考擬答（${q[0]} 年「${DS.subjects[q[1]]}」第 ${q[2]} 題），先列答題架構，再分段作答並引用相關法條。\n\n${q[3]}`+(mine?`\n\n以下是我的作答，請一併指出遺漏與錯誤：\n${mine.v}`:""));
-  sheet(`<h3>✨ AI 參考擬答</h3>${mine?"":`<div class="about" style="margin-bottom:10px">建議先在作答框寫下自己的答案或架構，再對照擬答。</div>`}<div id="aiOut" class="explain" style="margin-top:0;min-height:120px"></div><div class="about" style="font-size:13px;margin-top:8px">考選部不公布申論題答案，本擬答由 Gemini 產生，僅供參考；法條以全國法規資料庫為準。</div><div class="btns"><button class="btn" id="aiRe">重新產生</button><a class="btn" href="${u}" target="_blank" rel="noopener">${mine?"請 Claude 批改":"改問 Claude"}</a></div>`,(el,close)=>{
+  sheet(`<h3>✨ AI 參考擬答</h3>${mine?"":`<div class="about" style="margin-bottom:10px">建議先在作答框寫下自己的答案或架構，再對照擬答。</div>`}${Chg.now(id,1)}<div id="aiOut" class="explain" style="margin-top:0;min-height:120px"></div><div class="about" style="font-size:13px;margin-top:8px">考選部不公布申論題答案，本擬答由 Gemini 產生，僅供參考；法條以全國法規資料庫為準。</div><div class="btns"><button class="btn" id="aiRe">重新產生</button><a class="btn" href="${u}" target="_blank" rel="noopener">${mine?"請 Claude 批改":"改問 Claude"}</a></div>`,(el,close)=>{
     const out=el.querySelector("#aiOut");let shown=false;
     const ok=txt=>{out.innerHTML=md(txt);S.dsAI[id]=Date.now();save();shown=true;const b=$("#dsAI");b&&(b.lastChild.textContent="再看一次 AI 參考擬答");markSaved(id)};
     const run=async force=>{
@@ -705,7 +705,7 @@ function podCard(si){
   const mine=si>=0?podIdx(si):[];
   return `<div class="sec" style="display:flex;justify-content:space-between"><span>Podcast 申論題講解</span><span style="font-weight:500">${all} 集・約 ${(tot/3600).toFixed(1)} 小時</span></div>
   <div class="card list">
-    <button class="row" id="podGo"><div class="ico" style="background:#0f9d8a">${playing?PODIC.pause:IC.play}</div><div style="min-width:0"><h4>${playing?"暫停播放":(st.on||pos||nd)?"繼續依序播放":"依序播放全部"}</h4><p>${podShort(e.s)}第 ${e.n} 集・${esc(e.t)}${pos>5?`・聽到 ${podT(pos)}`:""}</p></div>${IC.chev}</button>
+    <button class="row" id="podGo"><div class="ico" style="background:#0f9d8a">${playing?PODIC.pause:IC.play}</div><div style="min-width:0"><h4>${playing?"暫停播放":(st.on||pos||nd)?"繼續依序播放":"依序播放全部"}</h4><p>${podShort(e.s)}第 ${e.n} 集・${esc(e.t)}${pos>5?`・聽到 ${podT(pos)}`:""}</p>${Chg.has(e.s+"-"+e.n)?`<p style="color:#a5302c">有修法：${esc(Chg.tip(e.s+"-"+e.n))}</p>`:""}</div>${IC.chev}</button>
     ${si>=0?`<button class="row" id="podSubj"><div class="ico c-teal">${PODIC.head}</div><div><h4>從本科第 1 集播放</h4><p>${esc(POD.d.subjects[si])}・${mine.length} 集，播完自動接下一科</p></div>${IC.chev}</button>`:""}
     <button class="row" id="podList"><div class="ico c-blue">${PODIC.list}</div><div><h4>集數清單</h4><p>已聽完 ${nd}／${all} 集・點任一集從那裡開始依序播放</p></div>${IC.chev}</button>
   </div>`;
@@ -720,7 +720,7 @@ function podListSheet(){
   podLoad().then(()=>{
     const st=podSt(),cur=POD.a&&POD.i>=0?POD.i:st.i;
     const html=POD.d.subjects.map((nm,si)=>`<div class="sec" style="margin-top:14px">${esc(nm)}</div><div class="card list" style="box-shadow:none;background:#f6f8fb">${podIdx(si).map(i=>{const e=podEp(i),p=st.t[e.f]||0,dn=st.done[e.f];
-      return `<button class="row" data-p="${i}" style="${i===cur?"background:#e6f4f1;border-radius:16px":""}"><div style="flex:none;width:30px;text-align:center;font-weight:800;color:${i===cur?"#0f9d8a":"var(--sub)"}">${e.n}</div><div style="min-width:0"><h4 style="font-size:16px">${esc(e.t)}</h4><p>${podMin(e.d)}${dn?"・✓ 已聽完":p>5?`・聽到 ${podT(p)}`:""}${i===cur?"・目前這集":""}</p></div></button>`}).join("")}</div>`).join("");
+      return `<button class="row" data-p="${i}" style="${i===cur?"background:#e6f4f1;border-radius:16px":""}"><div style="flex:none;width:30px;text-align:center;font-weight:800;color:${i===cur?"#0f9d8a":"var(--sub)"}">${e.n}</div><div style="min-width:0"><h4 style="font-size:16px">${esc(e.t)}</h4><p>${podMin(e.d)}${Chg.has(e.s+"-"+e.n)?`・<b class="chb">有修法</b>`:""}${dn?"・✓ 已聽完":p>5?`・聽到 ${podT(p)}`:""}${i===cur?"・目前這集":""}${Chg.has(e.s+"-"+e.n)?`<p style="color:#a5302c">${esc(Chg.tip(e.s+"-"+e.n))}</p>`:""}</div></button>`}).join("")}</div>`).join("");
     sheet(`<h3>Podcast 集數清單</h3><div class="about">點一集就從那裡開始，播完自動接下一集。${esc(POD.d.note||"")}</div>${html}<div style="height:8px"></div>`,(el,close)=>{
       el.querySelectorAll("[data-p]").forEach(b=>b.onclick=()=>{close();podPlay(+b.dataset.p)});
       const c=el.querySelector(`[data-p="${cur}"]`);c&&setTimeout(()=>c.scrollIntoView({block:"center"}),250);
@@ -822,6 +822,7 @@ $("#tabbar").insertAdjacentHTML("beforebegin",`<!-- 語音課程 -->
   </div></div>
   <div class="vtabs" id="v-tb" role="tablist" aria-label="內容"><button role="tab" data-v="ls">課程</button><button role="tab" data-v="tx">逐句稿</button><button role="tab" data-v="qs">課後題</button></div>
   <div class="vbody">
+    <div id="v-chg" class="hide"></div>
     <div id="v-p-ls"><div class="vfl" id="v-fl" role="group" aria-label="科目"></div><p class="vn" id="v-sm"></p><div class="card list" id="v-ls"></div>
       <p class="vn">講稿由 AI 依歷屆試題與 2026 年 12 月的現行法條編寫，語音由電腦合成，個別字可能唸錯，以逐句稿為準。僅供備考參考，法規以全國法規資料庫為準。</p></div>
     <div id="v-p-tx" class="hide"><p class="vn">點任一句，從那裡開始播。</p><div id="v-tx"></div></div>
@@ -846,7 +847,7 @@ const Voice=(()=>{
     g("fl").innerHTML=["",...SJ].map(s=>`<button aria-pressed="${s===V.s}" data-s="${s}">${s||"全部"}</button>`).join("");
     const L=E.filter(inS),m=Math.round(L.reduce((a,x)=>a+x.d,0)/60);
     g("sm").textContent=`共 ${L.length} 堂，約 ${m>=60?(m/60|0)+" 小時 ":""}${m%60} 分鐘，已聽完 ${L.filter(x=>V.d[x.k]).length} 堂。播完會接著播${V.s?"同科目的":""}下一堂。`;
-    g("ls").innerHTML=E.map((x,k)=>!inS(x)?"":`<button class="row vep ${k===i?"on":""}" data-k="${k}"><div class="ico c-blue">${x.k}</div><div><h4>${esc(x.t)}</h4><p>第 ${x.w} 週・${x.s}・${Math.round(x.d/60)} 分鐘</p></div><span class="r">${V.d[x.k]?"已聽完":V.t[x.k]>5?"聽到 "+f(V.t[x.k]):""}</span></button>`).join("");
+    g("ls").innerHTML=E.map((x,k)=>!inS(x)?"":`<button class="row vep ${k===i?"on":""}" data-k="${k}"><div class="ico c-blue">${x.k}</div><div><h4>${esc(x.t)}</h4><p>第 ${x.w} 週・${x.s}・${Math.round(x.d/60)} 分鐘${Chg.has(x.k)?`・<b class="chb">有修法</b>`:""}</p></div><span class="r">${V.d[x.k]?"已聽完":V.t[x.k]>5?"聽到 "+f(V.t[x.k]):""}</span></button>`).join("");
   }
   function pos(t){if(!drag)g("sk").value=t;g("a").textContent=f(t);let n=-1;for(let k=0;k<e().l.length;k++)if(e().l[k][2]<=t+.05)n=k;if(n!==ln){const T=g("tx").children;T[ln]&&T[ln].classList.remove("on");T[n]&&T[n].classList.add("on");ln=n}}
   function load(k,play,first){
@@ -857,7 +858,7 @@ const Voice=(()=>{
     g("tx").innerHTML=x.l.map((l,n)=>`<button class="${l[0]==="陳"?"c":""}" data-n="${n}"><b>${l[0]==="陳"?"陳老師":"小安"}</b><span>${esc(l[1])}</span></button>`).join("");
     g("qs").innerHTML=`<button class="btn pri" id="v-go" style="width:100%;margin-bottom:14px">開始練習這 ${x.q.length} 題</button>`+x.q.map(id=>{const q=BYID[id];return `<div class="card vq"><small class="vn">${q[0]} 年・${SHORT[q[1]]}・第 ${q[2]} 題</small><p>${esc(q[3])}</p></div>`}).join("");
     g("go").onclick=()=>{au.pause();start({key:"les-"+x.k,title:x.k+" 課後題",ids:x.q})};
-    au.src=vsrc(x.k);au.playbackRate=au.defaultPlaybackRate=V.r;list();pos(want);keep();
+    au.src=vsrc(x.k);au.playbackRate=au.defaultPlaybackRate=V.r;list();Chg.voice(x.k);pos(want);keep();
         if(play)play_();
   }
   function play_(){au.play().then(()=>say("")).catch(()=>say("音檔還沒載入，請再按一次播放。"))}
@@ -899,7 +900,7 @@ const Voice=(()=>{
       }).catch(()=>{busy=null;E=null;g("t").textContent="課程載入失敗，請檢查網路後再打開一次。"});
     },
     open(k){const run=()=>{const n=E?E.findIndex(x=>x.k===k):-1;if(n>=0&&n!==i)load(n,false);tabTo("ls")};if(E)run();else{this.show();busy&&busy.then(run)}},
-    pause:()=>au.pause(),data:()=>V,done:()=>Object.keys(V.d).length,playing:()=>!au.paused,
+    mark(){if(E){list();Chg.voice(e().k)}},pause:()=>au.pause(),data:()=>V,done:()=>Object.keys(V.d).length,playing:()=>!au.paused,
     set(o){au.pause();E=null;busy=null;localStorage.removeItem(VKEY);if(o)localStorage.setItem(VKEY,JSON.stringify(o));V=init();rs()}
   };
 })();
@@ -1017,15 +1018,21 @@ const Chg=(()=>{
     box.querySelectorAll("[data-cq]").forEach(b=>b.onclick=()=>{const i=D.items.find(x=>x.id===b.dataset.cq);go(i.id,i.t,i.q.filter(q=>(q[0]==="d")===(e==="ds")))});
   }
   function load(){return D?Promise.resolve(D):fetch(ME+"changes.json").then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{D=d;bad=false;return d}).catch(e=>{bad=true;throw e})}
-  function redraw(){const y=window.scrollY;if(!$("#home").classList.contains("hide")&&tab==="home"&&(QS&&QS.length)){renderHome();window.scrollTo(0,y)}
+  function redraw(){Voice.mark();const y=window.scrollY;if(!$("#home").classList.contains("hide")&&tab==="home"&&(QS&&QS.length)){renderHome();window.scrollTo(0,y)}
     else if(cur&&!cur.resultView&&!$("#quiz").classList.contains("hide")&&D.q[cur.ids[cur.pos]]&&!(cur.ds&&document.activeElement&&document.activeElement.id==="dsA")){renderQ();window.scrollTo(0,y)}}
+  const rec=k=>D?D.items.filter(i=>i.c.includes(k)&&(i.st==="D"||i.d>"2023")):[];
   const lead=q=>{const f=q.i.map(k=>D.items.find(i=>i.id===k)).find(i=>i&&i.st==="K"&&i.d.length===10&&i.d>now());return f?`${roc(f.d)}起改用新規定`:""};
   return{load,redraw,page,card,
     warn(id,exam){const q=D&&D.q[id];return q?`<div class="chw"><b>⚠ 這題的規定已經改了</b>${exam?"模擬測驗仍照當年公布答案計分。":"答案照當年公布的為準，作答後會顯示現在的規定。"}</div>`:""},
-    now(id){const q=D&&D.q[id];if(!q)return"";const f=lead(q);return `<div class="chw nw"><b>⚠ ${f||(q.x?"現在不能照當年答案寫":"規定已經改了")}</b>${esc(q.n)}<button data-chg="1">看法規變動提醒</button></div>`},
-    box(k){if(!D)return"";const l=D.items.filter(i=>i.c.includes(k)&&(i.st==="D"||i.d>"2023"));if(!l.length)return"";
+    now(id,ns){const q=D&&D.q[id];if(!q)return"";const f=lead(q);return `<div class="chw nw"><b>⚠ ${f||(q.x?"現在不能照當年答案寫":"規定已經改了")}</b>${esc(q.n)}${ns?"":`<button data-chg="1">看法規變動提醒</button>`}</div>`},
+    box(k){const l=rec(k);if(!l.length)return"";
       return `<div class="bx tr"><b>法規變動，別寫到舊的</b><ul>${l.map(i=>`<li>${i.st==="D"?"草案未定":roc(i.d)+"起"}：${esc(i.t)}</li>`).join("")}</ul><button class="chl" data-chg="1">看新舊對照</button></div>`},
     bind(){document.querySelectorAll("#home [data-chg],#notes [data-chg]").forEach(b=>b.onclick=()=>{back=/^#n-/.test(location.hash)?location.hash:"";if(!D&&bad)load().then(redraw,()=>{});location.hash="#n-chg"})},
+    has:k=>rec(k).length>0,
+    tip:k=>rec(k).map(i=>i.t).join("、"),
+    voice(k){const el=document.getElementById("v-chg"),l=rec(k);if(!el)return;el.className=l.length?"chw nw":"hide";
+      el.innerHTML=l.length?`<b>⚠ 這堂的法規變動</b>${l.map(i=>`<p>${i.st==="D"?"草案未定":roc(i.d)+"起"}：<strong>${esc(i.t)}</strong>。${esc(i.st==="D"?i.how:i.new)}</p>`).join("")}<button>看新舊對照</button>`:"";
+      const b=el.querySelector("button");b&&(b.onclick=()=>{S.exam="rea";save();back="#v";location.hash="#n-chg"})},
     bindQ(){document.querySelectorAll("#quiz [data-chg]").forEach(b=>b.onclick=()=>chgSheet(D,cur.ids[cur.pos],item))}
   };
 })();

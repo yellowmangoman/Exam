@@ -251,3 +251,4 @@ body.podon #notes{padding-bottom:calc(220px + var(--safe-b))}
 .chi .o{color:var(--sub)}.chi .n b{color:#a5302c}.chi .h{margin:.6em 0 0}.chi .l{color:var(--sub);font-size:.84em;margin:.4em 0 0}
 .chi .cb{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.chi .cb .btn{flex:1 1 auto;padding:10px 14px;font-size:15px}
 .chg .bx a{color:#1d4fb8}
+.chb{color:#a5302c}.chw p{margin:.3em 0}#v-chg{font-size:16px}
