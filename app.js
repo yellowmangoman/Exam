@@ -73,6 +73,9 @@ function route(){
   if(location.hash.startsWith("#q")&&!cur){history.replaceState(null,"",location.pathname)}
   stopTimer();
   $("#quiz").classList.add("hide");
+  const nt=/^#n(-|$)/.test(location.hash);
+  $("#notes").classList.toggle("hide",!nt);
+  if(nt){cur=null;["home","stats","me","voice"].forEach(t=>$("#"+t).classList.add("hide"));$("#tabbar").classList.add("hide");Notes.show(decodeURIComponent(location.hash.slice(3)));podUI(true);return}
   const vo=location.hash==="#v";
   $("#voice").classList.toggle("hide",!vo);$("#tabbar").classList.toggle("hide",vo);
   if(vo){cur=null;["home","stats","me"].forEach(t=>$("#"+t).classList.add("hide"));Voice.show();window.scrollTo(0,0);return}
@@ -103,6 +106,7 @@ function renderHome(){
     <button class="pill" id="swSubj">切換</button></div>
   <button class="cont" id="goSeq"><div class="ico">${IC.play}</div><div><h3>${S.pos[key]?"繼續答題":"開始答題"}</h3><p>第 ${p+1} 題・共 ${fmt(qs.length)} 題</p></div><div class="bar"><i style="width:${qs.length?((p+1)/qs.length*100).toFixed(1):0}%"></i></div></button>
   <button class="mock" id="goMock"><div class="ico">${IC.clock}</div><div><h3>模擬測驗</h3><p>${si<0?"4 科各 25 題":"25 題"}・${si<0?"120":"30"} 分鐘・60 分及格</p></div>${IC.chev}</button>
+  ${Notes.card("rea",si)}
   <div class="sec">語音課程</div>
   <div class="card list"><button class="row" id="goVoice"><div class="ico c-teal">${PODIC.head}</div><div><h4>40 堂考點對談</h4><p>${Voice.playing()?"播放中，點這裡回到播放器":Voice.done()?`已聽完 ${Voice.done()} 堂，繼續聽`:"每堂約 6 分鐘，附逐句稿與課後題"}</p></div>${IC.chev}</button></div>
   ${TAG?(()=>{const cs=catStats(si),top=cs.slice(0,si<0?5:4),mx=cs.length?cs[0].n:1;return `<div class="sec" style="display:flex;justify-content:space-between"><span>高頻考點</span><span style="font-weight:500">依歷年出題數排序</span></div>
@@ -130,7 +134,7 @@ function renderHome(){
     $("#goTopics").onclick=()=>topicSheet(si);
     $("#goTop3").onclick=()=>{const t3=si<0?[0,1,2,3].flatMap(s=>cs.filter(x=>x.s===s).slice(0,3)):cs.slice(0,3);start({key:"top3-"+si,title:"前三大考點",ids:shuffle(t3.flatMap(x=>x.ids)),fresh:true})};}
   $("#goSeq").onclick=()=>start({key,title:title+"・依序練習",ids:qs.map(qid),pos:p});
-  $("#goVoice").onclick=()=>{location.hash="#v"};
+  $("#goVoice").onclick=()=>{VBACK="";location.hash="#v"};Notes.bind();
   $("#goMock").onclick=startMock;
   $("#goYear").onclick=pickYear;
   $("#goRand").onclick=()=>{const ids=shuffle(qs.map(qid)).slice(0,50);start({key:"rand",title:"隨機練習",ids,pos:0,fresh:true})};
@@ -221,7 +225,7 @@ function startMock(){
 }
 function sess(){return S.sess[cur.key]||(S.sess[cur.key]={})}
 function showQuiz(){
-  ["home","stats","me","voice"].forEach(t=>$("#"+t).classList.add("hide"));
+  ["home","stats","me","voice","notes"].forEach(t=>$("#"+t).classList.add("hide"));
   $("#tabbar").classList.add("hide");$("#quiz").classList.remove("hide");
   renderQ();window.scrollTo(0,0);if(cur.exam)runTimer();
 }
@@ -516,6 +520,7 @@ function dsHome(){
     <div style="flex:1;min-width:0"><h2>${esc(title)}</h2><p>地政士普考・申論題・${ys.length} 個年度・${qs.length} 題</p></div>
     <button class="pill" id="swSubj">切換</button></div>
   <button class="cont" id="goSeq"><div class="ico">${IC.play}</div><div><h3>${S.pos[key]?"繼續練習":"開始練習"}</h3><p>第 ${p+1} 題・共 ${qs.length} 題</p></div><div class="bar"><i style="width:${qs.length?((p+1)/qs.length*100).toFixed(1):0}%"></i></div></button>
+  ${Notes.card("ds",si)}
   ${podCard(si)}
   <div class="sec">練習模式</div>
   <div class="card list">
@@ -531,7 +536,7 @@ function dsHome(){
   </div>
   <div class="sec">練習進度</div>
   <div class="card prog">${(si<0?[0,1,2,3]:[si]).map(dsProg).join("")}</div>`;
-  bindExamSeg();podBind(si);
+  bindExamSeg();podBind(si);Notes.bind();
   $("#swSubj").onclick=dsPickSubject;
   $("#goSeq").onclick=()=>start({ds:true,key,title:title,ids:qs.map(dsid),pos:p});
   $("#goYear").onclick=dsPickYear;
@@ -776,7 +781,7 @@ function podBar(){
   return b;
 }
 function podUI(){
-  const b=podBar(),on=POD.i>=0&&POD.d,show=on&&!$("#tabbar").classList.contains("hide");
+  const b=podBar(),on=POD.i>=0&&POD.d,show=on&&(!$("#tabbar").classList.contains("hide")||!$("#notes").classList.contains("hide"));
   b.classList.toggle("hide",!show);document.body.classList.toggle("podon",!!show);
   if(!on)return;
   const a=POD.a,e=podEp(POD.i),d=(a&&a.duration)||e.d,c=(a&&a.currentTime)||0;
@@ -819,7 +824,7 @@ $("#tabbar").insertAdjacentHTML("beforebegin",`<!-- 語音課程 -->
   </div>
   <audio id="v-au" preload="metadata"></audio>
 </section>`);
-const VKEY="rea_voice";
+const VKEY="rea_voice";let VBACK="";
 const Voice=(()=>{
   const g=i=>document.getElementById("v-"+i),au=g("au");
   const PLAY=IC.play,PAUSE='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>';
@@ -878,7 +883,7 @@ const Voice=(()=>{
   g("fl").onclick=v=>{const b=v.target.closest("[data-s]");if(b){V.s=b.dataset.s;keep();list()}};
   g("ls").onclick=v=>{const b=v.target.closest("[data-k]");if(b)+b.dataset.k===i?play_():load(+b.dataset.k,true)};
   g("tx").onclick=v=>{const b=v.target.closest("[data-n]");if(b)seek(e().l[+b.dataset.n][2],true)};
-  g("back").onclick=()=>{tab="home";location.hash=""};
+  g("back").onclick=()=>{if(VBACK){const b=VBACK;VBACK="";location.hash=b;return}tab="home";location.hash=""};
   tabTo("ls");
   return{
     show(){
@@ -888,8 +893,78 @@ const Voice=(()=>{
         E=d;load(Math.min(V.i,E.length-1),false,true);
       }).catch(()=>{busy=null;E=null;g("t").textContent="課程載入失敗，請檢查網路後再打開一次。"});
     },
+    open(k){const run=()=>{const n=E?E.findIndex(x=>x.k===k):-1;if(n>=0&&n!==i)load(n,false);tabTo("ls")};if(E)run();else{this.show();busy&&busy.then(run)}},
     pause:()=>au.pause(),data:()=>V,done:()=>Object.keys(V.d).length,playing:()=>!au.paused,
     set(o){au.pause();E=null;busy=null;localStorage.removeItem(VKEY);if(o)localStorage.setItem(VKEY,JSON.stringify(o));V=init();rs()}
+  };
+})();
+
+/* ---------- 文字講義：notes/notes.json（原稿與編譯工具在 tools/notes/）。已讀記在 S.nr，隨備份碼帶走 ---------- */
+$("#tabbar").insertAdjacentHTML("beforebegin",`<section id="notes" class="hide"></section>`);
+const Notes=(()=>{
+  let D=null,busy=null,want="";
+  const box=$("#notes"),rd=()=>S.nr||(S.nr={});
+  const load=()=>D?Promise.resolve(D):busy||(busy=fetch(ME+"notes/notes.json").then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>D=d).catch(e=>{busy=null;throw e}));
+  const names=e=>e==="ds"?["民法與信託法","土地法規","土地登記實務","土地稅法規"]:SUBJ;
+  const N={rea:[11,9,11,9],ds:[7,9,7,8]},MK="一二三四五六七八九十";
+  const inl=t=>esc(t).replace(/\*\*(.+?)\*\*/g,"<b>$1</b>").replace(/（((?:民法|土地法|[一-龥]{2,12}(?:法|條例|規則))?第 [^（）]{1,40}條[^（）]{0,24})）/g,'<span class="law">（$1）</span>');
+  const find=k=>{for(const e of["rea","ds"])for(let s=0;s<4;s++){const c=D[e][s].c,i=c.findIndex(x=>x.k===k);if(i>=0)return{e,s,i,c:c[i],all:c}}return null};
+  function body(b){
+    const L=b.split("\n"),o=[];let i=0,qs=[];
+    const run=p=>{const a=[];while(i<L.length&&p(L[i]))a.push(L[i++]);return a};
+    while(i<L.length){const l=L[i],c=l[0];
+      if(c==="~"){o.push(`<p class="lead">${inl(l.slice(1))}</p>`);i++}
+      else if(l.startsWith("## ")){o.push(`<h3>${inl(l.slice(3))}</h3>`);i++}
+      else if(l.startsWith("- "))o.push("<ul>"+run(x=>x.startsWith("- ")).map(x=>`<li>${inl(x.slice(2))}</li>`).join("")+"</ul>");
+      else if(/^\d+\. /.test(l))o.push("<ol>"+run(x=>/^\d+\. /.test(x)).map(x=>`<li>${inl(x.replace(/^\d+\. /,""))}</li>`).join("")+"</ol>");
+      else if(c==="|"){const R=run(x=>x[0]==="|").map(x=>x.slice(1,-1).split("|").map(y=>inl(y.trim())));
+        o.push(`<div class="tw"><table><thead><tr>${R[0].map(x=>`<th>${x}</th>`).join("")}</tr></thead><tbody>${R.slice(1).map(r=>`<tr>${r.map(x=>`<td>${x}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`)}
+      else if(c==="=")o.push(`<div class="bx eg"><b>例題</b>${run(x=>x[0]==="=").map(x=>`<p>${inl(x.slice(1))}</p>`).join("")}</div>`);
+      else if(c==="!")o.push(`<div class="bx tr"><b>常考陷阱</b><ul>${run(x=>x[0]==="!").map(x=>`<li>${inl(x.slice(1))}</li>`).join("")}</ul></div>`);
+      else if(c==="*")o.push(`<div class="bx mn"><b>口訣</b>${run(x=>x[0]==="*").map(x=>`<p>${inl(x.slice(1))}</p>`).join("")}</div>`);
+      else if(c==="?"){qs=run(x=>x[0]==="?").map(x=>x.slice(1).split("||"));o.push(`<h3>自我檢查</h3><p class="hint">先自己答，再點開對答案。</p>`+qs.map(q=>`<details><summary>${inl(q[0])}</summary><p>${inl(q[1])}</p></details>`).join(""))}
+      else if(!l)i++;
+      else{o.push(`<p>${inl(l)}</p>`);i++}}
+    return o.join("");
+  }
+  const top=(t,back)=>`<div class="nh"><button class="cbtn" id="nb" aria-label="返回">${IC.back}</button><b>${t}</b><button class="cbtn" id="nf" aria-label="字體大小">大<small style="font-size:11px">小</small></button></div>`;
+  function bindTop(back){$("#nb").onclick=back;$("#nf").onclick=()=>{const a=[17,20,23,26];S.fs=a[(a.indexOf(S.fs)+1)%4]||20;applyFs();save();toast("字體："+["小","中","大","特大"][a.indexOf(S.fs)])}}
+  function toc(){
+    const e=S.exam==="ds"?"ds":"rea",nm=names(e),cs=e==="ds"?S.dsSubj:S.subj;
+    let s=S.ns&&S.ns[e]!=null?S.ns[e]:Math.max(0,cs);const X=D[e][s],R=rd();
+    box.innerHTML=top("文字講義")+`<div class="nb"><div class="vfl" role="group" aria-label="科目">${nm.map((n,i)=>`<button aria-pressed="${i===s}" data-s="${i}">${esc(e==="ds"?n:SHORT[i])}</button>`).join("")}</div>
+      <div class="card nin"><b>這科怎麼讀</b><p>${inl(X.i)}</p></div>
+      <p class="hint">${X.c.length} 章，已讀 ${X.c.filter(c=>R[c.k]).length} 章</p>
+      <div class="card list">${X.c.map((c,i)=>`<button class="row" data-k="${c.k}"><div class="nno ${R[c.k]?"ok":""}">${R[c.k]?IC.check:i+1}</div><div style="min-width:0"><h4>${esc(c.t)}</h4><p>約 ${Math.max(2,Math.round(c.b.length/320))} 分鐘${R[c.k]?"・已讀":""}</p></div>${IC.chev}</button>`).join("")}</div>
+      <p class="hint">講義由 AI 依歷屆試題與 2026 年 12 月的現行法條編寫，僅供備考參考，法規以全國法規資料庫為準。</p></div>`;
+    bindTop(()=>{tab="home";location.hash=""});
+    box.querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>{S.ns=S.ns||{};S.ns[e]=+b.dataset.s;save();toc();window.scrollTo(0,0)});
+    box.querySelectorAll("[data-k]").forEach(b=>b.onclick=()=>{location.hash="#n-"+b.dataset.k});
+  }
+  function read(k){
+    const f=find(k);if(!f){location.replace("#n");return}
+    const {e,s,i,c,all}=f,R=rd();S.ns=S.ns||{};S.ns[e]=s;S.nl=S.nl||{};S.nl[e]=k;save();
+    const ids=e==="ds"?c.q:c.cat.flatMap(x=>{const [a,b]=x.split("-").map(Number);return QS.filter(q=>q[1]===a&&TAG&&TAG.t[qid(q)]===b).map(qid)});
+    box.innerHTML=top(esc(e==="ds"?names(e)[s]:SHORT[s]))+`<article class="nb na"><small>第 ${i+1} 章，共 ${all.length} 章</small><h2>${esc(c.t)}</h2>${body(c.b)}
+      <h3>接著練</h3><div class="card list">
+      ${ids.length?`<button class="row" id="nq"><div class="ico c-blue">${IC.note}</div><div><h4>${e==="ds"?"本章申論題":"本章考古題"}</h4><p>${ids.length} 題，101–115 年</p></div>${IC.chev}</button>`:""}
+      <button class="row" id="nv"><div class="ico c-teal">${PODIC.head}</div><div><h4>${e==="ds"?"聽本章 Podcast":"聽本章語音課"}</h4><p>${e==="ds"?`第 ${i+1} 集，雙人對談講解`:"第 "+k+" 堂，雙人對談"}</p></div>${IC.chev}</button></div>
+      <button class="btn ${R[k]?"":"pri"}" id="nd" style="width:100%">${R[k]?"✓ 已讀，點一下取消":"標記為已讀"}</button>
+      <div class="btns" style="margin-top:12px"><button class="btn" id="np" ${i?"":"disabled"}>上一章</button><button class="btn" id="nn" ${i<all.length-1?"":"disabled"}>下一章</button></div></article>`;
+    bindTop(()=>{location.hash="#n"});
+    const q=$("#nq");q&&(q.onclick=()=>e==="ds"?start({ds:true,key:"nt-"+k,title:c.t,ids}):start({key:"nt-"+k,title:c.t,ids}));
+    $("#nv").onclick=()=>{if(e==="ds")podPlay(c.pod);else{VBACK="#n-"+k;Voice.open(k);location.hash="#v"}};
+    $("#nd").onclick=()=>{const on=!R[k];if(on)R[k]=Date.now();else delete R[k];save();const b=$("#nd");b.textContent=on?"✓ 已讀，點一下取消":"標記為已讀";b.classList.toggle("pri",!on)};
+    $("#np").onclick=()=>{if(i)location.replace("#n-"+all[i-1].k)};$("#nn").onclick=()=>{if(i<all.length-1)location.replace("#n-"+all[i+1].k)};
+  }
+  return{
+    show(k){want=k;const go=()=>{if(!/^#n(-|$)/.test(location.hash)||want!==k)return;k?read(k):toc();window.scrollTo(0,0)};
+      if(D)return go();box.innerHTML=top("文字講義")+`<div class="empty">講義載入中…</div>`;bindTop(()=>{tab="home";location.hash=""});
+      load().then(go,()=>{box.querySelector(".empty").textContent="講義載入失敗，請檢查網路後再打開一次。"})},
+    card(e,si){const R=rd(),tot=N[e].reduce((a,b)=>a+b),nd=Object.keys(R).filter(k=>e==="ds"?/^\d/.test(k):/^[AB]/.test(k)).length,l=S.nl&&S.nl[e];
+      return `<div class="sec">文字講義</div><div class="card list"><button class="row" id="goNotes"><div class="ico c-blue">${IC.book}</div><div><h4>系統教學講義</h4><p>${tot} 章，觀念、法條、例題、口訣${nd?`・已讀 ${nd} 章`:""}</p></div>${IC.chev}</button>${l?`<button class="row" id="goNoteL" data-k="${l}"><div class="ico c-teal">${IC.play}</div><div><h4>繼續上次那一章</h4><p>回到剛才讀的講義</p></div>${IC.chev}</button>`:""}</div>`},
+    bind(){const a=$("#goNotes"),b=$("#goNoteL"),e=S.exam==="ds"?"ds":"rea",si=e==="ds"?S.dsSubj:S.subj;
+      if(a)a.onclick=()=>{if(si>=0){S.ns=S.ns||{};S.ns[e]=si;save()}location.hash="#n"};if(b)b.onclick=()=>{location.hash="#n-"+b.dataset.k}}
   };
 })();
 
@@ -898,7 +973,7 @@ const Voice=(()=>{
   const me=(document.currentScript&&document.currentScript.src||"").match(/exam@([0-9a-f]{7,40})\//);
   if(!me||location.protocol!=="https:")return;
   let busy=false,last=Date.now(),bar=null;
-  const inQuiz=()=>(cur&&!$("#quiz").classList.contains("hide"))||(POD.a&&!POD.a.paused)||Voice.playing();
+  const inQuiz=()=>(cur&&!$("#quiz").classList.contains("hide"))||(POD.a&&!POD.a.paused)||Voice.playing()||/^#n-/.test(location.hash);
   function showBar(){
     if(bar)return;bar=document.createElement("button");bar.textContent="有新版本，點這裡更新";
     bar.style.cssText="position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));z-index:9999;border:0;border-radius:999px;padding:10px 18px;background:#1d4fb8;color:#fff;font-size:15px;font-weight:700;box-shadow:0 6px 20px rgba(0,0,0,.25)";

@@ -7,6 +7,7 @@
 - `questions.json`：`{subjects, pdf, q:[[年, 科目序, 題號, 題幹, [選項1-4], 答案, 圖片]]}`；答案 `*` 表示一律給分。
 - `img/`：含公式或數字圖片的題目原卷截圖。
 - `voice/lessons.json`：經紀人 40 堂語音課程（代碼、標題、科目、週次、秒數、逐句稿與時間、課後題題號）。音檔在 `podcast-audio-1`～`3` 分支（每份小於 50 MB，jsDelivr 上限），`app.js` 的 `VREF` 固定指向各分支的 commit。
+- `notes/notes.json`：文字講義 71 章（經紀人 40、地政士 31），由 `tools/notes/r0–r7.txt` 原稿經 `python3 tools/notes/build.py [laws.json]` 編譯。改講義：改原稿 → 編譯 → 推送 → 換外殼 commit → 部署。
 - `ds/podcast.json`：地政士 Podcast 31 集清單；`bases` 依科目序固定指向 `ds-podcast-civil`／`land`／`reg`／`tax` 分支的 commit（每份小於 50 MB）。原始音檔在 `podcast-upload` 分支。
 
 ## 部署注意
