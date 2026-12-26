@@ -236,3 +236,18 @@ body.podon #notes{padding-bottom:calc(220px + var(--safe-b))}
 .nb .btn:disabled{opacity:.35}
 #notes button:focus-visible,#notes summary:focus-visible{outline:3px solid var(--org);outline-offset:2px}
 #notes:not(.hide)~.podbar{bottom:calc(14px + var(--safe-b))}
+
+/* 法規變動提醒 */
+.chgc{display:flex;align-items:center;gap:14px;width:100%;text-align:left;padding:16px 18px;margin-bottom:16px;border-radius:24px;background:var(--bad-soft);border:1.5px solid var(--bad-line)}
+.chgc .ico{background:var(--bad)}.chgc h3{margin:0;color:#a5302c;font-size:18px}.chgc p{margin:4px 0 0;color:#7d2f2c;font-size:14px;line-height:1.45}
+.chw{background:var(--org-soft);border-radius:16px;padding:12px 16px;margin:0 0 14px;font-size:16px;line-height:1.6;color:#6b3a0e}
+.chw b{display:block;color:#9a5110}
+.chw.nw{background:var(--bad-soft);color:#5d2523;margin:14px 0;font-size:calc(var(--fs) - 3px)}.chw.nw b{color:#a5302c}
+.chw button,.chl{display:block;margin-top:8px;color:#a5302c;font-weight:700;text-decoration:underline;text-underline-offset:3px;padding:6px 0}
+.chi{background:#fff;border-radius:18px;padding:16px;margin:0 0 12px}
+.chi>small{color:var(--sub);font-size:14px;font-weight:700}.chi.sn>small{color:#a5302c}.chi.dr>small{color:#9a5110}
+.chi h3{margin:2px 0 8px!important;font-size:1.06em!important}
+.chi .o,.chi .n{display:grid;grid-template-columns:3em 1fr;gap:8px;margin:.35em 0;line-height:1.6}
+.chi .o{color:var(--sub)}.chi .n b{color:#a5302c}.chi .h{margin:.6em 0 0}.chi .l{color:var(--sub);font-size:.84em;margin:.4em 0 0}
+.chi .cb{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.chi .cb .btn{flex:1 1 auto;padding:10px 14px;font-size:15px}
+.chg .bx a{color:#1d4fb8}

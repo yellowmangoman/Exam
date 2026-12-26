@@ -1,6 +1,6 @@
 "use strict";
 // 解析內容改版時把 AIVER 換新，清掉使用者瀏覽器裡的舊解析快取（不影響進度、筆記、作答）
-const AIVER="20261226b";
+const AIVER="20261226c";
 try{if(localStorage.getItem("rea_aiver")!==AIVER){localStorage.removeItem("rea_ai");localStorage.removeItem("rea_dsai");localStorage.setItem("rea_aiver",AIVER)}}catch(e){}
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -11,6 +11,7 @@ const IC={
  chev:'<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>',
  folder:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h4l2 2h7A2.5 2.5 0 0 1 21 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/><path d="M3 9h18" stroke="#fff" stroke-width="1.6" opacity=".55"/></svg>',
  image:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><rect x="6" y="3" width="15" height="13" rx="2.5"/><path d="M3 7v11a3 3 0 0 0 3 3h11"/><circle cx="11" cy="7.5" r="1.6" fill="currentColor"/><path d="M6.5 15l4.5-4 3 2.5 2.5-2 4 3.5"/></svg>',
+ warn:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5 2.5 20h19zM12 10v4.5M12 17.4v.1"/></svg>',
  book:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M2 5.5C4.8 4 8.2 4 11 5.6V20c-2.8-1.5-6.2-1.5-9 0zM22 5.5C19.2 4 15.8 4 13 5.6V20c2.8-1.5 6.2-1.5 9 0z"/></svg>',
  shuffle:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h3.5c4 0 6 10 10 10H21M3 17h3.5c1.6 0 2.8-1.6 3.8-3.5M14 10c1-1.7 1.8-3 3.5-3H21M18 4l3 3-3 3M18 14l3 3-3 3"/></svg>',
  bm:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M6.5 3h11a1 1 0 0 1 1 1v17l-6.5-4.5L5.5 21V4a1 1 0 0 1 1-1z"/></svg>',
@@ -101,6 +102,7 @@ function renderHome(){
   const title=si<0?"全部科目":SUBJ[si];
   $("#home").innerHTML=`${examSeg()}
   <div class="notice"><span class="tag">公告</span><span class="txt">收錄 ${ys[ys.length-1]}–${ys[0]} 年考選部試題 ${fmt(QS.length)} 題${SAVED.size?`・${si<0?"":"本科"}已有 AI 解析 ${qs.filter(q=>SAVED.has(qid(q))).length} 題`:""}</span>${IC.chev}</div>
+  ${Chg.card("rea")}
   <div class="card subj"><div class="ico" style="background:var(--pri)">${IC.check}</div>
     <div style="flex:1;min-width:0"><h2>${esc(title)}・普考</h2><p>不動產經紀人・${ys.length} 個年度・${fmt(qs.length)} 題</p></div>
     <button class="pill" id="swSubj">切換</button></div>
@@ -134,7 +136,7 @@ function renderHome(){
     $("#goTopics").onclick=()=>topicSheet(si);
     $("#goTop3").onclick=()=>{const t3=si<0?[0,1,2,3].flatMap(s=>cs.filter(x=>x.s===s).slice(0,3)):cs.slice(0,3);start({key:"top3-"+si,title:"前三大考點",ids:shuffle(t3.flatMap(x=>x.ids)),fresh:true})};}
   $("#goSeq").onclick=()=>start({key,title:title+"・依序練習",ids:qs.map(qid),pos:p});
-  $("#goVoice").onclick=()=>{VBACK="";location.hash="#v"};Notes.bind();
+  $("#goVoice").onclick=()=>{VBACK="";location.hash="#v"};Notes.bind();Chg.bind();
   $("#goMock").onclick=startMock;
   $("#goYear").onclick=pickYear;
   $("#goRand").onclick=()=>{const ids=shuffle(qs.map(qid)).slice(0,50);start({key:"rand",title:"隨機練習",ids,pos:0,fresh:true})};
@@ -253,8 +255,9 @@ function renderQ(){
     <div class="qmeta"><span class="chip">單選</span><span>${q[0]} 年・${SHORT[q[1]]}・第 ${q[2]} 題</span>${catName(q)?`<span class="cchip">${esc(catName(q))}</span>`:""}<span id="qai">${aiChip(id)}</span></div>
     ${q[6]?`<button class="qimg" id="qi" style="display:block;text-align:left"><img src="${BASE+q[6]}" alt="原卷題目截圖"><small>這題含公式或數字圖片，以考選部原卷截圖顯示・點圖放大</small></button>`:""}
     ${q[6]?"":`<p class="qtext">${esc(q[3])}</p>`}
+    ${showAns?"":Chg.warn(id,cur.exam)}
     <div class="opts">${opts}</div>
-    ${showAns?`<div class="explain"><b>正確答案：${ansText(q)}</b>${q[5].length>1&&q[5]!=="*"?"（考選部更正答案，兩者皆給分）":q[5]==="*"?"（考選部更正答案）":""}${note?`<div class="note">📝 ${esc(note)}</div>`:""}</div>`:""}
+    ${showAns?`<div class="explain"><b>正確答案：${ansText(q)}</b>${q[5].length>1&&q[5]!=="*"?"（考選部更正答案，兩者皆給分）":q[5]==="*"?"（考選部更正答案）":""}${note?`<div class="note">📝 ${esc(note)}</div>`:""}</div>${Chg.now(id)}`:""}
   </div>
   <div class="fab">
     ${cur.exam?"":`<button class="ai ${SAVED.has(id)?"has":""}" id="fa" aria-label="AI 解析">${IC.spark}</button>`}
@@ -278,7 +281,7 @@ function renderQ(){
   $("#fbm").onclick=()=>{if(S.bm[id])delete S.bm[id];else S.bm[id]=Date.now();save();$("#fbm").classList.toggle("on",!!S.bm[id]);toast(S.bm[id]?"已加入書籤":"已移除書籤")};
   $("#fn").onclick=()=>noteSheet(id);
   $("#fa")&&($("#fa").onclick=()=>aiSheet(q,pick));
-  if(cur.exam)tick();
+  Chg.bindQ();if(cur.exam)tick();
   if(!cur.exam){S.pos[cur.key]=cur.pos;save()}
 }
 function zoom(src){
@@ -516,6 +519,7 @@ function dsHome(){
   const title=si<0?"全部科目":DS.subjects[si];
   $("#home").innerHTML=`${examSeg()}
   <div class="notice"><span class="tag">說明</span><span class="txt">${SAVED.size?`${si<0?"":"本科"}已有 AI 擬答 ${qs.filter(q=>SAVED.has(dsid(q))).length} 題・`:""}地政士專業科目全為申論題，考選部不公布答案；擬答由 AI 產生，僅供參考</span></div>
+  ${Chg.card("ds")}
   <div class="card subj"><div class="ico" style="background:#0f9d8a">${IC.note}</div>
     <div style="flex:1;min-width:0"><h2>${esc(title)}</h2><p>地政士普考・申論題・${ys.length} 個年度・${qs.length} 題</p></div>
     <button class="pill" id="swSubj">切換</button></div>
@@ -536,7 +540,7 @@ function dsHome(){
   </div>
   <div class="sec">練習進度</div>
   <div class="card prog">${(si<0?[0,1,2,3]:[si]).map(dsProg).join("")}</div>`;
-  bindExamSeg();podBind(si);Notes.bind();
+  bindExamSeg();podBind(si);Notes.bind();Chg.bind();
   $("#swSubj").onclick=dsPickSubject;
   $("#goSeq").onclick=()=>start({ds:true,key,title:title,ids:qs.map(dsid),pos:p});
   $("#goYear").onclick=dsPickYear;
@@ -590,6 +594,7 @@ function dsRenderQ(){
   <div class="qbody" id="qbody">
     <div class="qmeta"><span class="chip" style="background:#e3f5f1;color:#0f7f70">申論</span><span>${q[0]} 年・地政士・${DSSHORT[q[1]]}・第 ${q[2]} 題</span><span class="cchip">${q[4]} 分</span><span id="qai">${aiChip(id)}</span></div>
     <p class="qtext">${qtxt}</p>
+    ${Chg.now(id)}
     <div style="display:flex;justify-content:space-between;align-items:baseline;margin:6px 2px 8px"><b style="font-size:16px">我的作答</b><span id="dsSv" style="font-size:13px;color:var(--sub)">${ans?"已儲存・"+fmtT(ans.t):"寫完會自動儲存"}</span></div>
     <textarea id="dsA" placeholder="先列答題架構或寫下重點，再按右下角 ✨ 對照 AI 擬答" style="min-height:200px;font-size:var(--fs);line-height:1.6">${esc(ans?ans.v:"")}</textarea>
     <button class="btn pri" id="dsAI" style="width:100%;margin-top:12px">${IC.spark.replace('<svg','<svg style="width:18px;height:18px;vertical-align:-3px;margin-right:6px"')}${dsBtnText(id)}</button>
@@ -607,7 +612,7 @@ function dsRenderQ(){
   $("#qf").onclick=()=>{const L=[17,20,23,26];S.fs=L[(L.indexOf(S.fs)+1)%L.length]||20;applyFs();save();toast("字體："+["小","中","大","特大"][L.indexOf(S.fs)])};
   $("#qprev").onclick=()=>go(-1);$("#qnext").onclick=()=>go(1);$("#qpos").onclick=cardSheet;
   $("#fbm").onclick=()=>{if(S.dsBm[id])delete S.dsBm[id];else S.dsBm[id]=Date.now();save();$("#fbm").classList.toggle("on",!!S.dsBm[id]);toast(S.dsBm[id]?"已加入書籤":"已移除書籤")};
-  $("#fa").onclick=$("#dsAI").onclick=()=>dsAiSheet(q);
+  $("#fa").onclick=$("#dsAI").onclick=()=>dsAiSheet(q);Chg.bindQ();
   const ta=$("#dsA");let t;
   const store=()=>{const v=ta.value.trim();if(v)S.dsAns[id]={v:ta.value,t:Date.now()};else delete S.dsAns[id];save();const e=$("#dsSv");e&&(e.textContent=v?"已儲存・"+fmtT(Date.now()):"寫完會自動儲存")};
   ta.oninput=()=>{clearTimeout(t);t=setTimeout(store,600)};ta.onblur=()=>{clearTimeout(t);store()};
@@ -945,7 +950,7 @@ const Notes=(()=>{
     const f=find(k);if(!f){location.replace("#n");return}
     const {e,s,i,c,all}=f,R=rd();S.ns=S.ns||{};S.ns[e]=s;S.nl=S.nl||{};S.nl[e]=k;save();
     const ids=e==="ds"?c.q:c.cat.flatMap(x=>{const [a,b]=x.split("-").map(Number);return QS.filter(q=>q[1]===a&&TAG&&TAG.t[qid(q)]===b).map(qid)});
-    box.innerHTML=top(esc(e==="ds"?names(e)[s]:SHORT[s]))+`<article class="nb na"><small>第 ${i+1} 章，共 ${all.length} 章</small><h2>${esc(c.t)}</h2>${body(c.b)}
+    box.innerHTML=top(esc(e==="ds"?names(e)[s]:SHORT[s]))+`<article class="nb na"><small>第 ${i+1} 章，共 ${all.length} 章</small><h2>${esc(c.t)}</h2>${Chg.box(k)}${body(c.b)}
       <h3>接著練</h3><div class="card list">
       ${ids.length?`<button class="row" id="nq"><div class="ico c-blue">${IC.note}</div><div><h4>${e==="ds"?"本章申論題":"本章考古題"}</h4><p>${ids.length} 題，101–115 年</p></div>${IC.chev}</button>`:""}
       <button class="row" id="nv"><div class="ico c-teal">${PODIC.head}</div><div><h4>${e==="ds"?"聽本章 Podcast":"聽本章語音課"}</h4><p>${e==="ds"?`第 ${i+1} 集，雙人對談講解`:"第 "+k+" 堂，雙人對談"}</p></div>${IC.chev}</button></div>
@@ -954,11 +959,11 @@ const Notes=(()=>{
     bindTop(()=>{location.hash="#n"});
     const q=$("#nq");q&&(q.onclick=()=>e==="ds"?start({ds:true,key:"nt-"+k,title:c.t,ids}):start({key:"nt-"+k,title:c.t,ids}));
     $("#nv").onclick=()=>{if(e==="ds")podPlay(c.pod);else{VBACK="#n-"+k;Voice.open(k);location.hash="#v"}};
-    $("#nd").onclick=()=>{const on=!R[k];if(on)R[k]=Date.now();else delete R[k];save();const b=$("#nd");b.textContent=on?"✓ 已讀，點一下取消":"標記為已讀";b.classList.toggle("pri",!on)};
+    Chg.bind();$("#nd").onclick=()=>{const on=!R[k];if(on)R[k]=Date.now();else delete R[k];save();const b=$("#nd");b.textContent=on?"✓ 已讀，點一下取消":"標記為已讀";b.classList.toggle("pri",!on)};
     $("#np").onclick=()=>{if(i)location.replace("#n-"+all[i-1].k)};$("#nn").onclick=()=>{if(i<all.length-1)location.replace("#n-"+all[i+1].k)};
   }
   return{
-    show(k){want=k;const go=()=>{if(!/^#n(-|$)/.test(location.hash)||want!==k)return;k?read(k):toc();window.scrollTo(0,0)};
+    show(k){want=k;const go=()=>{if(!/^#n(-|$)/.test(location.hash)||want!==k)return;k==="chg"?Chg.page():k?read(k):toc();window.scrollTo(0,0)};if(k==="chg"){go();return}
       if(D)return go();box.innerHTML=top("文字講義")+`<div class="empty">講義載入中…</div>`;bindTop(()=>{tab="home";location.hash=""});
       load().then(go,()=>{box.querySelector(".empty").textContent="講義載入失敗，請檢查網路後再打開一次。"})},
     card(e,si){const R=rd(),tot=N[e].reduce((a,b)=>a+b),nd=Object.keys(R).filter(k=>e==="ds"?/^\d/.test(k):/^[AB]/.test(k)).length,l=S.nl&&S.nl[e];
@@ -967,6 +972,65 @@ const Notes=(()=>{
       if(a)a.onclick=()=>{if(si>=0){S.ns=S.ns||{};S.ns[e]=si;save()}location.hash="#n"};if(b)b.onclick=()=>{location.hash="#n-"+b.dataset.k}}
   };
 })();
+
+/* ---------- 法規變動提醒：changes.json（由 tools/changes/build.py 產生）。首頁卡片、#n-chg 頁、講義章節、舊題提示 ---------- */
+const Chg=(()=>{
+  let D=null,bad=false,back="";
+  const box=$("#notes"),day=864e5;
+  const now=()=>{const d=new Date(Date.now()+8*36e5);return d.toISOString().slice(0,10)};
+  const roc=d=>{const p=d.split("-");return `${p[0]-1911} 年`+(p[1]?` ${+p[1]} 月`:"")+(p[2]?` ${+p[2]} 日`:"")};
+  const left=d=>Math.round((Date.parse(d)-Date.parse(now()))/day);
+  const ex=()=>S.exam==="ds"?"ds":"rea";
+  const inEx=(i,e)=>i.c.some(c=>e==="ds"?/^\d/.test(c):/^[AB]/.test(c))||i.q.some(q=>(q[0]==="d")===(e==="ds"));
+  const soon=()=>D.items.filter(i=>i.st==="K"&&i.d.length===10&&i.d>now()).sort((a,b)=>a.d<b.d?-1:1);
+  const old=()=>left(D.as_)<-90;
+  const W=IC.warn;
+  const fail=()=>`<button class="chgc" data-chg="1"><div class="ico">${W}</div><div><h3>考前要核對最新法規</h3><p>變動提醒沒有載入，點這裡重試</p></div>${IC.chev}</button>`;
+  function card(e){
+    if(!D)return bad?fail():"";
+    const s=[...soon(),...D.items.filter(i=>i.st==="K"&&i.d.length===10&&i.d<=now()&&left(i.d)>-400).sort((p,q)=>p.d<q.d?1:-1)].filter(i=>inEx(i,e)),x=Object.entries(D.q).filter(([k])=>(k[0]==="d")===(e==="ds")).length;
+    return `<button class="chgc" data-chg="1"><div class="ico">${W}</div><div><h3>法規變動提醒，考前必看</h3>${s.slice(0,2).map(i=>`<p><b>${roc(i.d).replace(/^\d+ 年 /,"")}起</b>　${esc(i.t)}</p>`).join("")}<p>${x} 題舊題的規定已經改了，題目裡有標示</p>${old()?`<p><b>距離上次核對超過 90 天，請先查最新法規</b></p>`:""}</div>${IC.chev}</button>`}
+  function item(i,e){
+    const n=i.q.filter(q=>(q[0]==="d")===(e==="ds")),ch=i.c.filter(c=>e==="ds"?/^\d/.test(c):/^[AB]/.test(c)),l=i.d&&i.d.length===10?left(i.d):-1;
+    return `<section class="chi ${i.st==="D"?"dr":l>0?"sn":""}"><small>${i.st==="D"?"草案，日期未定":i.st==="O"?"":roc(i.d)+(l>0?` 施行，還有 ${l} 天`:" 起")}</small><h3>${esc(i.t)}</h3>
+      ${i.old?`<p class="o"><b>${i.st==="D"?"現在":"舊的"}</b><span>${esc(i.old.replace(/^現行：/,""))}</span></p>`:""}${i.new?`<p class="n"><b>${i.st==="D"?"草案":"新的"}</b><span>${esc(i.new.replace(/^草案：/,""))}</span></p>`:""}
+      ${i.how?`<p class="h">${esc(i.how)}</p>`:""}${i.law?`<p class="l">${esc(i.law)}</p>`:""}
+      ${ch.length||n.length?`<div class="cb">${ch.map(c=>`<button class="btn" data-ch="${c}">看講義${ch.length>1?" "+c:""}</button>`).join("")}${n.length?`<button class="btn" data-cq="${i.id}">看受影響的 ${n.length} 題</button>`:""}</div>`:""}</section>`}
+  function page(){
+    const e=ex();
+    const top=`<div class="nh"><button class="cbtn" id="nb" aria-label="返回">${IC.back}</button><b>法規變動提醒</b><span style="width:46px"></span></div>`;
+    const bk=()=>{$("#nb").onclick=()=>{const b=back;back="";if(b)location.hash=b;else{tab="home";location.hash=""}}};
+    if(!D){box.innerHTML=top+`<div class="empty">${bad?"載入失敗，請檢查網路後再打開一次。":"載入中…"}</div>`;bk();load().then(()=>{if(location.hash==="#n-chg")page()},()=>{const m=box.querySelector(".empty");m&&(m.textContent="載入失敗，請檢查網路後再打開一次。")});return}
+    const it=D.items.filter(i=>inEx(i,e)),s=soon().filter(i=>inEx(i,e)),dr=it.filter(i=>i.st==="D"),dn=it.filter(i=>!s.includes(i)&&i.st!=="D").sort((a,b)=>a.st==="O"?1:b.st==="O"?-1:a.d<b.d?1:-1),E=D.exam.find(x=>x[0]===e),d=left(E[2]);
+    const ids=Object.keys(D.q).filter(k=>(k[0]==="d")===(e==="ds")),bx=ids.filter(k=>D.q[k].x);
+    box.innerHTML=top+`<article class="nb na chg"><h2>別寫到舊規定</h2>
+      <p class="lead">${esc(E[1])}暫定 ${E[3]}考試${d>0?`，還有 ${d} 天`:""}。這段期間法規還可能再改。</p>
+      <div class="bx tr"><b>作答原則</b><ul><li>題目沒有特別說明時，用考試當天有效的規定。</li><li>計算題先看題目給的死亡日、贈與日或交易日，用那一天的規定。</li>${e==="ds"?"<li>遇到新舊交接，先寫新規定，再用一句話補充舊規定和施行日。</li>":"<li>舊題的公布答案是當年的答案，不一定適用現在。</li>"}</ul></div>
+      <div class="bx ${old()?"tr":"mn"}"><b>最後核對日：${roc(D.as_)}</b><p style="font-weight:500">${old()?"距離上次核對已超過 90 天，內容可能過時。":"之後的修法不會自動出現在這裡。"}考前一個月，請到<a href="https://law.moj.gov.tw/News/NewsList.aspx?type=l" target="_blank" rel="noopener">全國法規資料庫</a>和<a href="https://www.moi.gov.tw/News.aspx?n=145" target="_blank" rel="noopener">內政部法規發布</a>再查一次。</p></div>
+      ${s.length?`<h3>快要施行</h3>${s.map(i=>item(i,e)).join("")}`:""}${dr.length?`<h3>可能會改，還沒定案</h3>${dr.map(i=>item(i,e)).join("")}`:""}
+      <h3>已經改了，別寫舊的</h3>
+      <button class="btn pri" id="cAll" style="width:100%;margin-bottom:8px">練全部 ${ids.length} 題規定已改的舊題</button>${bx.length?`<p class="hint">其中 ${bx.length} 題，當年的公布答案照現在的規定已經不能用。</p>`:""}
+      ${dn.map(i=>item(i,e)).join("")}</article>`;
+    bk();const go=(k,t,l)=>start(e==="ds"?{ds:true,key:"chg-"+k,title:t,ids:l,fresh:true}:{key:"chg-"+k,title:t,ids:l,fresh:true});
+    $("#cAll").onclick=()=>go("all","規定已改的舊題",ids);
+    box.querySelectorAll("[data-ch]").forEach(b=>b.onclick=()=>{location.hash="#n-"+b.dataset.ch});
+    box.querySelectorAll("[data-cq]").forEach(b=>b.onclick=()=>{const i=D.items.find(x=>x.id===b.dataset.cq);go(i.id,i.t,i.q.filter(q=>(q[0]==="d")===(e==="ds")))});
+  }
+  function load(){return D?Promise.resolve(D):fetch(ME+"changes.json").then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{D=d;bad=false;return d}).catch(e=>{bad=true;throw e})}
+  function redraw(){const y=window.scrollY;if(!$("#home").classList.contains("hide")&&tab==="home"&&(QS&&QS.length)){renderHome();window.scrollTo(0,y)}
+    else if(cur&&!cur.resultView&&!$("#quiz").classList.contains("hide")&&D.q[cur.ids[cur.pos]]&&!(cur.ds&&document.activeElement&&document.activeElement.id==="dsA")){renderQ();window.scrollTo(0,y)}}
+  const lead=q=>{const f=q.i.map(k=>D.items.find(i=>i.id===k)).find(i=>i&&i.st==="K"&&i.d.length===10&&i.d>now());return f?`${roc(f.d)}起改用新規定`:""};
+  return{load,redraw,page,card,
+    warn(id,exam){const q=D&&D.q[id];return q?`<div class="chw"><b>⚠ 這題的規定已經改了</b>${exam?"模擬測驗仍照當年公布答案計分。":"答案照當年公布的為準，作答後會顯示現在的規定。"}</div>`:""},
+    now(id){const q=D&&D.q[id];if(!q)return"";const f=lead(q);return `<div class="chw nw"><b>⚠ ${f||(q.x?"現在不能照當年答案寫":"規定已經改了")}</b>${esc(q.n)}<button data-chg="1">看法規變動提醒</button></div>`},
+    box(k){if(!D)return"";const l=D.items.filter(i=>i.c.includes(k)&&(i.st==="D"||i.d>"2023"));if(!l.length)return"";
+      return `<div class="bx tr"><b>法規變動，別寫到舊的</b><ul>${l.map(i=>`<li>${i.st==="D"?"草案未定":roc(i.d)+"起"}：${esc(i.t)}</li>`).join("")}</ul><button class="chl" data-chg="1">看新舊對照</button></div>`},
+    bind(){document.querySelectorAll("#home [data-chg],#notes [data-chg]").forEach(b=>b.onclick=()=>{back=/^#n-/.test(location.hash)?location.hash:"";if(!D&&bad)load().then(redraw,()=>{});location.hash="#n-chg"})},
+    bindQ(){document.querySelectorAll("#quiz [data-chg]").forEach(b=>b.onclick=()=>chgSheet(D,cur.ids[cur.pos],item))}
+  };
+})();
+function chgSheet(D,id,item){const e=id[0]==="d"?"ds":"rea";sheet(`<h3>法規變動</h3><div class="na chg">${D.q[id].i.map(k=>item(Object.assign({},D.items.find(i=>i.id===k),{c:[],q:[]}),e)).join("")}</div>`)}
+Chg.load().then(Chg.redraw,()=>{});
 
 /* ---------- 自動更新：發現正式站換了新版 app.js 就重新載入 ---------- */
 (function(){
